@@ -1,0 +1,78 @@
+@"
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+backend/venv/
+backend/.venv/
+
+# =========================
+# Node
+# =========================
+node_modules/
+frontend/node_modules/
+npm-debug.log*
+yarn-debug.log*
+
+# =========================
+# Environment / Secrets
+# =========================
+.env
+.env.*
+!.env.example
+*.pem
+
+# =========================
+# Large CIC-IDS2017 Dataset
+# =========================
+backend/data/cic2017/*.csv
+
+# =========================
+# Runtime-generated data
+# =========================
+backend/data/logs/*
+backend/data/pcaps/*
+backend/data/live/*
+backend/data/chroma_store/*
+
+# Keep directory placeholders
+!backend/data/logs/.gitkeep
+!backend/data/pcaps/.gitkeep
+!backend/data/live/.gitkeep
+!backend/data/chroma_store/.gitkeep
+
+# Keep benchmark configuration/results
+!backend/data/benchmarks/
+!backend/data/benchmarks/*.json
+
+# =========================
+# ML model artifacts
+# =========================
+*.pt
+*.pth
+*.bin
+*.onnx
+*.safetensors
+*.h5
+*.pkl
+
+# =========================
+# IDE / OS
+# =========================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+"@ | Set-Content .gitignore
+# Generated database
+backend/data/alerts.db

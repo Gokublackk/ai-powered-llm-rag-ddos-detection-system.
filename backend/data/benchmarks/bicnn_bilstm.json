@@ -1,0 +1,7 @@
+{
+  "accuracy": null,
+  "precision": null,
+  "recall": null,
+  "f1": null,
+  "note": "Replace these nulls with your BiCNN+BiLSTM test-split numbers from the previous model."
+}
