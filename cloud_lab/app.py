@@ -10,11 +10,14 @@ Run after backend (port 8000) and frontend (port 5173):
 from __future__ import annotations
 
 import json
+import math
+from numbers import Real
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import requests
-import streamlit as st
+import streamlit as st  # type: ignore[import-not-found]
 
 ROOT = Path(__file__).resolve().parent.parent
 CIC_DIR = ROOT / "backend" / "data" / "cic2017"
@@ -48,7 +51,7 @@ SCENARIOS = {
 }
 
 
-def _jsonable(row: dict) -> dict:
+def _jsonable(row: dict[str, Any]) -> dict[str, Any]:
     out: dict = {}
     for key, value in row.items():
         name = str(key).strip()
@@ -59,163 +62,252 @@ def _jsonable(row: dict) -> dict:
                 value = value.item()
             except (ValueError, AttributeError):
                 pass
+        if isinstance(value, Real) and not math.isfinite(value):
+            continue
         out[name] = value
     return out
 
 
 @st.cache_data(show_spinner=False)
-def load_pool(csv_name: str, want_attack: bool, limit: int = 800) -> list[dict]:
+def load_pool(csv_name: str, want_attack: bool, limit: int = 800) -> list[dict[str, Any]]:
     path = CIC_DIR / csv_name
     if not path.exists():
-        return []
-    frame = pd.read_csv(path, nrows=limit, low_memory=False)
-    frame.columns = [str(c).strip() for c in frame.columns]
-    if "Label" not in frame.columns:
-        return [_jsonable(r) for r in frame.to_dict(orient="records")]
-    labels = frame["Label"].astype(str).str.strip().str.upper()
-    if want_attack:
-        picked = frame[labels != "BENIGN"]
-        if picked.empty:
-            picked = frame
-    else:
-        picked = frame[labels == "BENIGN"]
-        if picked.empty:
-            picked = frame
-    return [_jsonable(r) for r in picked.to_dict(orient="records")]
+        raise FileNotFoundError(f"CIC-2017 sample file not found: {path}")
+
+    picked_rows: list[dict[str, Any]] = []
+    rows_scanned = 0
+    scan_limit = 250_000
+    for chunk in pd.read_csv(path, chunksize=10_000, low_memory=False):
+        chunk.columns = [str(column).strip() for column in chunk.columns]
+        if "Label" not in chunk.columns:
+            raise ValueError(f"The sample file has no Label column: {path.name}")
+
+        labels = chunk["Label"].astype(str).str.strip().str.upper()
+        mask = labels.ne("BENIGN") if want_attack else labels.eq("BENIGN")
+        matching = chunk.loc[mask]
+        remaining = limit - len(picked_rows)
+        picked_rows.extend(
+            _jsonable(row)
+            for row in matching.head(remaining).to_dict(orient="records")
+        )
+        rows_scanned += len(chunk)
+        if len(picked_rows) >= limit or rows_scanned >= scan_limit:
+            break
+
+    if not picked_rows:
+        traffic_kind = "attack" if want_attack else "benign"
+        raise ValueError(
+            f"No {traffic_kind} flows were found in the first {rows_scanned:,} "
+            f"rows of {path.name}."
+        )
+    return picked_rows
 
 
+@st.cache_data(ttl=5, max_entries=5, show_spinner=False)
 def health_payload(api: str) -> tuple[bool, dict | str]:
+    base_url = api.strip().rstrip("/")
+    if not base_url:
+        return False, "Enter the backend URL."
     try:
-        response = requests.get(f"{api.rstrip('/')}/health", timeout=4)
+        response = requests.get(f"{base_url}/health", timeout=10)
         response.raise_for_status()
-        return True, response.json()
-    except requests.RequestException as exc:
+        payload = response.json()
+        if not isinstance(payload, dict):
+            return False, "The backend returned an unexpected health response."
+        return True, payload
+    except (requests.RequestException, ValueError) as exc:
         return False, str(exc)
 
 
-def push_flow(api: str, row: dict, source: str) -> dict:
+def push_flow(api: str, row: dict[str, Any], source: str) -> dict[str, Any]:
     response = requests.post(
-        f"{api.rstrip('/')}/api/ingest/flow",
+        f"{api.strip().rstrip('/')}/api/ingest/flow",
         params={"source": source},
         json=row,
         timeout=60,
     )
     response.raise_for_status()
-    return response.json()
+    result = response.json()
+    if not isinstance(result, dict):
+        raise ValueError("The detector returned an unexpected response.")
+    return result
 
 
-st.set_page_config(page_title="Nimbus Cloud Lab", page_icon="☁️", layout="wide")
-
-st.markdown(
-    """
-    <style>
-      .block-container {padding-top: 1.4rem;}
-      div[data-testid="stMetric"] {background: #0f172a; border: 1px solid #1e293b; padding: 12px; border-radius: 12px;}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+st.set_page_config(page_title="Nimbus Cloud Lab", page_icon=":material/cloud:", layout="wide")
 
 st.sidebar.title("Nimbus Cloud")
-st.sidebar.caption("Temporary presentation tenant · not a real cloud account")
-api_url = st.sidebar.text_input("Detector API", value="http://127.0.0.1:8000")
-tenant = st.sidebar.text_input("Tenant", value="acme-payments")
+st.sidebar.caption("Local demo tenant · connected to your intrusion detector")
+api_url = st.sidebar.text_input(
+    "Detector API",
+    value="http://127.0.0.1:8000",
+    help="Base URL of the FastAPI backend.",
+)
+tenant = st.sidebar.text_input("Tenant", value="acme-payments", max_chars=40).strip()
 region = st.sidebar.selectbox("Region", ["ap-south-1", "us-east-1", "eu-west-1"])
-source_tag = f"cloud-lab:{tenant}"
+source_tag = f"cloud-lab:{tenant or 'demo'}"
 
+if st.sidebar.button("Refresh connection", icon=":material/refresh:"):
+    health_payload.clear()
 ok, health = health_payload(api_url)
-st.sidebar.write("Detector link")
-if ok and isinstance(health, dict):
-    st.sidebar.success(f"Connected · index {health.get('index_size', '?')} · {health.get('llm_adapter', '?')}")
+if ok:
+    st.sidebar.success(
+        f"Connected · {health.get('llm_adapter', 'detector')} · "
+        f"{health.get('index_size', '?')} indexed flows"
+    )
 else:
-    st.sidebar.error("Backend is down. Start uvicorn on port 8000 first.")
-    st.sidebar.code(str(health))
-
-st.title("Nimbus Cloud Control Plane")
-st.caption(
-    "Dummy PaaS/SaaS infrastructure for the viva. Pushing traffic here sends real CIC-2017 "
-    "flows into the existing detector — watch the React dashboard, not this page, for alerts."
+    st.sidebar.error("Detector offline")
+    st.sidebar.caption("Start FastAPI on port 8000, then refresh the connection.")
+    with st.sidebar.expander("Connection details"):
+        st.code(str(health))
+st.sidebar.divider()
+st.sidebar.link_button(
+    "Open detector dashboard",
+    "http://localhost:5173",
+    icon=":material/open_in_new:",
+    width="stretch",
 )
 
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Tenant", tenant)
-c2.metric("Region", region)
-c3.metric("API gateway", "Healthy")
-c4.metric("Detector", "Online" if ok else "Offline")
+st.title("Nimbus Cloud Lab")
+st.caption(
+    "A local cloud-tenant simulation that streams CIC-IDS2017 traffic into the "
+    "backend detector. Use the dashboard to follow alerts in real time."
+)
 
-left, right = st.columns((1.15, 1))
-with left:
-    st.subheader("Workloads")
-    st.dataframe(
-        pd.DataFrame(
+with st.container(horizontal=True, gap="medium"):
+    st.metric("Tenant", tenant or "Demo")
+    st.metric("Region", region)
+    st.metric("Detector", "Online" if ok else "Offline")
+    st.metric("Flows sent this session", st.session_state.get("total_pushed", 0))
+
+workloads_column, traffic_column = st.columns((1, 1.2), gap="large")
+with workloads_column:
+    with st.container(border=True):
+        st.subheader("Tenant workloads", divider="gray")
+        workloads = pd.DataFrame(
             [
-                {"service": "payments-api", "kind": "SaaS API", "replicas": 3, "status": "Running"},
-                {"service": "checkout-web", "kind": "PaaS web", "replicas": 2, "status": "Running"},
-                {"service": "edge-lb", "kind": "Load balancer", "replicas": 1, "status": "Running"},
-                {"service": "ids-sidecar", "kind": "Flow export → detector", "replicas": 1, "status": "Linked" if ok else "Waiting"},
+                {"Service": "payments-api", "Type": "SaaS API", "Replicas": 3, "Status": "Running"},
+                {"Service": "checkout-web", "Type": "PaaS web", "Replicas": 2, "Status": "Running"},
+                {"Service": "edge-lb", "Type": "Load balancer", "Replicas": 1, "Status": "Running"},
+                {
+                    "Service": "ids-sidecar",
+                    "Type": "Flow export",
+                    "Replicas": 1,
+                    "Status": "Linked" if ok else "Waiting",
+                },
             ]
-        ),
-        hide_index=True,
-        use_container_width=True,
-    )
+        )
+        st.dataframe(workloads, hide_index=True)
+        st.caption("Simulated services only; no traffic is generated against real infrastructure.")
 
-with right:
-    st.subheader("Push test traffic")
-    scenario = st.selectbox("Scenario", list(SCENARIOS.keys()))
-    meta = SCENARIOS[scenario]
-    st.write(meta["blurb"])
-    burst = st.slider("Flows to push", 1, 8, 1)
-    pool = load_pool(meta["file"], meta["want_attack"])
-    st.caption(f"{len(pool)} CIC-2017 sample flows ready from `{meta['file']}`")
+with traffic_column:
+    with st.container(border=True):
+        st.subheader("Send test traffic", divider="gray")
+        scenario = st.selectbox("Traffic scenario", list(SCENARIOS))
+        meta = SCENARIOS[scenario]
+        st.write(meta["blurb"])
 
-    if st.button("Push traffic to detector", type="primary", disabled=not ok or not pool):
-        results = []
-        start = st.session_state.get("cursor", 0)
-        for i in range(burst):
-            row = dict(pool[(start + i) % len(pool)])
-            row["Source IP"] = row.get("Source IP") or f"203.0.113.{(start + i) % 200 + 1}"
-            row["Destination IP"] = row.get("Destination IP") or "10.8.0.12"
-            row["Session ID"] = source_tag
-            try:
-                verdict = push_flow(api_url, row, source_tag)
-                results.append(verdict)
-            except requests.RequestException as exc:
-                st.error(f"Push failed: {exc}")
-                break
-        st.session_state["cursor"] = start + burst
-        st.session_state["last"] = results
-        attacks = [r for r in results if str(r.get("verdict", "")).upper() == "ATTACK"]
-        if attacks:
-            st.success(
-                f"Detector labeled {len(attacks)}/{len(results)} as ATTACK. "
-                "Open http://localhost:5173 — live feed + attacks.csv should update."
+        try:
+            pool = load_pool(meta["file"], meta["want_attack"])
+        except (OSError, ValueError, pd.errors.ParserError) as exc:
+            pool = []
+            st.error(f"Could not load the selected CIC-2017 sample: {exc}")
+
+        st.caption(f"{len(pool):,} matching sample flows ready · `{meta['file']}`")
+        burst = st.slider("Flows per push", min_value=1, max_value=8, value=1)
+        push_clicked = st.button(
+            "Push traffic to detector",
+            type="primary",
+            icon=":material/bolt:",
+            disabled=not ok or not pool or not tenant,
+            width="stretch",
+        )
+        if not tenant:
+            st.warning("Enter a tenant name before sending flows.")
+        elif not ok:
+            st.info("Start the FastAPI backend to enable flow delivery.")
+
+        if pool:
+            preview_columns = [
+                column
+                for column in (
+                    "Label",
+                    "Destination Port",
+                    "Protocol",
+                    "Flow Packets/s",
+                )
+                if column in pool[0]
+            ]
+            with st.expander("Preview selected flows"):
+                st.dataframe(
+                    pd.DataFrame(pool)[preview_columns].head(5),
+                    hide_index=True,
+                )
+
+        if push_clicked:
+            results: list[dict[str, Any]] = []
+            start = st.session_state.get("cursor", 0)
+            with st.spinner("Sending flows to the detector..."):
+                for offset in range(burst):
+                    sample_index = start + offset
+                    row = dict(pool[sample_index % len(pool)])
+                    row["Source IP"] = row.get("Source IP") or (
+                        f"203.0.113.{sample_index % 200 + 1}"
+                    )
+                    row["Destination IP"] = row.get("Destination IP") or "10.8.0.12"
+                    row["Session ID"] = source_tag
+                    try:
+                        results.append(push_flow(api_url, row, source_tag))
+                    except (requests.RequestException, ValueError) as exc:
+                        st.error(f"Flow {offset + 1} failed: {exc}")
+                        break
+
+            st.session_state["cursor"] = start + len(results)
+            st.session_state["last"] = results
+            st.session_state["total_pushed"] = (
+                st.session_state.get("total_pushed", 0) + len(results)
             )
-        elif results:
-            st.info(
-                f"Pushed {len(results)} flow(s); none labeled ATTACK. "
-                "Benign is expected for the normal-traffic scenario."
-            )
+
+            attacks = [
+                result
+                for result in results
+                if str(result.get("verdict", "")).upper() == "ATTACK"
+            ]
+            if attacks:
+                st.success(
+                    f"Detector flagged {len(attacks)} of {len(results)} delivered "
+                    "flow(s). Check the live dashboard for the alert details."
+                )
+            elif results:
+                st.info(
+                    f"Delivered {len(results)} flow(s); none were labeled ATTACK. "
+                    "This is expected for normal customer traffic."
+                )
 
 last = st.session_state.get("last") or []
 if last:
-    st.subheader("Last detector replies")
-    st.json(
-        [
-            {
-                "verdict": item.get("verdict"),
-                "attack_type": item.get("attack_type"),
-                "severity": item.get("severity"),
-                "confidence": item.get("confidence"),
-                "source": item.get("source"),
-                "true_label": item.get("true_label"),
-            }
-            for item in last
-        ]
+    st.subheader("Latest detector results")
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Verdict": item.get("verdict", "Unknown"),
+                    "Attack type": item.get("attack_type", "—"),
+                    "Severity": item.get("severity", "—"),
+                    "Confidence": item.get("confidence"),
+                    "Source": item.get("source", "—"),
+                    "CIC-2017 label": item.get("true_label", "—"),
+                }
+                for item in last
+            ]
+        ),
+        hide_index=True,
     )
-    with st.expander("Full JSON"):
-        st.code(json.dumps(last, indent=2, default=str))
+    with st.expander("View raw detector response"):
+        st.code(json.dumps(last, indent=2, default=str), language="json")
 
-st.markdown(
-    "**Guide note:** this control plane is a local mock. A production SaaS would run the same "
-    "`/api/ingest/flow` contract from VPC flow logs or a sidecar, with auth, TLS, and a real cloud account."
-)
+with st.expander("About this demo"):
+    st.write(
+        "This control plane is a local mock for demonstrations. A production "
+        "deployment would send VPC flow logs through an authenticated, encrypted "
+        "integration rather than using this sample-data interface."
+    )

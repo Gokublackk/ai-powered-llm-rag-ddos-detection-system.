@@ -50,10 +50,20 @@ app.include_router(router, prefix="/api")
 app.include_router(capture_router, prefix="/api")
 
 
+@app.get("/")
+async def root() -> dict[str, str]:
+    return {
+        "message": f"{settings.app_name} API is running",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
 @app.get("/health")
 async def health() -> dict:
     store = get_store()
-    adapter = await resolve_adapter()
+    ollama_up = await ollama_available()
+    adapter = await resolve_adapter(ollama_is_available=ollama_up)
     return {
         "status": "ok",
         "service": settings.app_name,
@@ -61,7 +71,7 @@ async def health() -> dict:
         "environment": settings.environment,
         "llm_provider": settings.llm_provider,
         "llm_adapter": adapter.name if adapter else "retrieval",
-        "ollama_up": await ollama_available(),
+        "ollama_up": ollama_up,
         "index_size": store.count(),
         "capture": get_engine().status(),
     }

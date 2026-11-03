@@ -110,7 +110,9 @@ npm run dev
 
 Open http://localhost:5173
 
-
+The backend is available at http://127.0.0.1:8000. Its root page returns
+API links; use http://127.0.0.1:8000/docs for interactive API documentation
+and http://127.0.0.1:8000/health for the health check.
 
 ### Temporary cloud lab (presentation / detection test)
 
@@ -132,7 +134,9 @@ cd backend
 
 pip install -r requirements.txt
 
-streamlit run ..\cloud_lab\app.py --server.port 8501
+cd ..\cloud_lab
+
+streamlit run app.py --server.port 8501
 
 ```
 
@@ -257,5 +261,3 @@ python -m app.cli_detect --csv data/cic2017/Friday-WorkingHours-Afternoon-DDos.p
 - **Automatic CSV audit trail** for every detected attack (viva evidence).
 
 - **Two LLM backends** behind one adapter; retrieval fallback for offline demos.
-
-

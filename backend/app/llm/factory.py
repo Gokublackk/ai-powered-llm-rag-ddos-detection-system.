@@ -18,7 +18,7 @@ async def ollama_available() -> bool:
         return False
 
 
-async def resolve_adapter() -> LLMAdapter | None:
+async def resolve_adapter(ollama_is_available: bool | None = None) -> LLMAdapter | None:
     settings = get_settings()
     provider = (settings.llm_provider or "auto").lower()
     if provider == "retrieval":
@@ -28,7 +28,9 @@ async def resolve_adapter() -> LLMAdapter | None:
     if provider == "anthropic":
         return AnthropicAdapter()
     if provider == "auto":
-        if await ollama_available():
+        if ollama_is_available is None:
+            ollama_is_available = await ollama_available()
+        if ollama_is_available:
             return OllamaAdapter()
         if settings.anthropic_api_key:
             return AnthropicAdapter()
