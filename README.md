@@ -220,13 +220,13 @@ flowchart LR
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/Gokublackk/ai-powered-llm-rag-ddos-detection-system.git
+   git clone https://github.com/Gokublackk/ai-powered-llm-rag-ddos-detection-system..git ai-powered-llm-rag-ddos-detection-system
    cd ai-powered-llm-rag-ddos-detection-system
    ```
 
    *(If using SSH:)*
    ```bash
-   git clone git@github.com:Gokublackk/ai-powered-llm-rag-ddos-detection-system.git
+   git clone git@github.com:Gokublackk/ai-powered-llm-rag-ddos-detection-system..git ai-powered-llm-rag-ddos-detection-system
    cd ai-powered-llm-rag-ddos-detection-system
    ```
 
