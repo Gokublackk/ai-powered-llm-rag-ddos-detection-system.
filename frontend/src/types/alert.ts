@@ -6,6 +6,12 @@ export type EvidenceItem = {
   document?: string;
 };
 
+export type TriageEvent = {
+  from: "open" | "acknowledged" | "resolved";
+  to: "open" | "acknowledged" | "resolved";
+  changed_at: string;
+};
+
 export type Alert = {
   id: number | null;
   verdict: "BENIGN" | "ATTACK" | "SUSPICIOUS" | string;
@@ -17,6 +23,8 @@ export type Alert = {
   evidence?: EvidenceItem[];
   recommended_action: string;
   source: string;
+  triage_status?: "open" | "acknowledged" | "resolved";
+  triage_history?: TriageEvent[];
   skipped_llm?: boolean;
   destination_port: number;
   flow_packets_s: number;
@@ -52,10 +60,30 @@ export type Health = {
   llm_adapter: string;
   ollama_up: boolean;
   index_size: number;
+  model_datasets?: string[];
   capture?: {
     npcap: boolean;
     running: boolean;
     engine: string;
+  };
+  slo?: {
+    status?: string;
+    error_rate_60s?: number;
+    recent_requests_60s?: number;
+    recent_errors_60s?: number;
+    warning_threshold?: number;
+    critical_threshold?: number;
+    error_budget_remaining?: number;
+    windows?: Record<string, {
+      window_seconds?: number;
+      status?: string;
+      error_rate?: number;
+      recent_requests?: number;
+      recent_errors?: number;
+      warning_threshold?: number;
+      critical_threshold?: number;
+      error_budget_remaining?: number;
+    }>;
   };
 };
 

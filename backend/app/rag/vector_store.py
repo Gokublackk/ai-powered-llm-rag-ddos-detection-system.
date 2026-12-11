@@ -46,12 +46,22 @@ class VectorStore:
 
     def load(self) -> None:
         paths = self._paths()
-        if not paths["ids"].exists() or not paths["emb"].exists():
+        present_paths = [path.exists() for path in paths.values()]
+        if not any(present_paths):
             return
+        if not all(present_paths):
+            raise RuntimeError(f"Incomplete vector index in {self.persist_dir}; rebuild the index.")
         self._ids = json.loads(paths["ids"].read_text(encoding="utf-8"))
         self._docs = json.loads(paths["docs"].read_text(encoding="utf-8"))
         self._metas = json.loads(paths["metas"].read_text(encoding="utf-8"))
         self._embeddings = np.load(paths["emb"])
+        if (
+            len(self._ids) != len(self._docs)
+            or len(self._ids) != len(self._metas)
+            or self._embeddings.ndim != 2
+            or self._embeddings.shape[0] != len(self._ids)
+        ):
+            raise RuntimeError(f"Vector index files in {self.persist_dir} are inconsistent; rebuild the index.")
 
     def persist(self) -> None:
         paths = self._paths()

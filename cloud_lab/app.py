@@ -137,11 +137,7 @@ st.set_page_config(page_title="Nimbus Cloud Lab", page_icon=":material/cloud:", 
 
 st.sidebar.title("Nimbus Cloud")
 st.sidebar.caption("Local demo tenant · connected to your intrusion detector")
-api_url = st.sidebar.text_input(
-    "Detector API",
-    value="http://127.0.0.1:8000",
-    help="Base URL of the FastAPI backend.",
-)
+api_url = "http://127.0.0.1:8000"
 tenant = st.sidebar.text_input("Tenant", value="acme-payments", max_chars=40).strip()
 region = st.sidebar.selectbox("Region", ["ap-south-1", "us-east-1", "eu-west-1"])
 source_tag = f"cloud-lab:{tenant or 'demo'}"

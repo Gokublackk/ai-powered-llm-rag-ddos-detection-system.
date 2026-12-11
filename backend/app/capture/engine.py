@@ -82,8 +82,14 @@ class CaptureEngine:
 
     def stop(self) -> dict[str, Any]:
         self._stop.set()
+        thread = self._thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=2.0)
+        if thread is not None and thread.is_alive():
+            self.last_error = "Capture is still stopping; wait for the capture thread to finish."
+            return {"status": "stopping", **self.status()}
         self.running = False
-        if self._table:
+        if thread is None and self._table:
             for row in self._table.flush_all():
                 self._emit_flow(row)
         return {"status": "stopped", **self.status()}
@@ -107,12 +113,14 @@ class CaptureEngine:
                 self._emit_flow(row)
 
         try:
-            sniff(
-                iface=self.iface or None,
-                prn=on_packet,
-                store=False,
-                stop_filter=lambda _pkt: self._stop.is_set(),
-            )
+            while not self._stop.is_set():
+                sniff(
+                    iface=self.iface or None,
+                    prn=on_packet,
+                    store=False,
+                    timeout=1.0,
+                    stop_filter=lambda _pkt: self._stop.is_set(),
+                )
         except Exception as exc:
             self.last_error = (
                 f"Live capture failed ({exc}). Run the API as Administrator after installing Npcap."
@@ -146,7 +154,7 @@ class CaptureEngine:
 
     async def ingest_pcap(self, path: Path) -> dict[str, Any]:
         try:
-            from scapy.all import rdpcap
+            from scapy.all import PcapReader
         except Exception as exc:
             return {"status": "error", "error": f"Scapy is unavailable: {exc}"}
         settings = get_settings()
@@ -160,20 +168,30 @@ class CaptureEngine:
         flows = 0
         attacks = 0
         try:
-            cap = rdpcap(str(path))
+            reader = PcapReader(str(path))
         except Exception as exc:
             return {"status": "error", "error": f"Could not read pcap: {exc}"}
-        for pkt in cap:
-            event = scapy_packet_to_event(pkt)
-            if event is None:
-                continue
-            packets += 1
-            for row in table.add(event):
-                flows += 1
-                row["Session ID"] = session_id
-                payload = await analyze_csv_row(row, source_file=f"pcap:{path.name}")
-                if str(payload.get("verdict", "")).upper() == "ATTACK":
-                    attacks += 1
+
+        with reader:
+            packets_iter = iter(reader)
+            while True:
+                try:
+                    pkt = next(packets_iter)
+                except StopIteration:
+                    break
+                except Exception as exc:
+                    return {"status": "error", "error": f"Could not read pcap: {exc}"}
+                event = scapy_packet_to_event(pkt)
+                if event is None:
+                    continue
+                packets += 1
+                for row in table.add(event):
+                    flows += 1
+                    row["Session ID"] = session_id
+                    payload = await analyze_csv_row(row, source_file=f"pcap:{path.name}")
+                    if str(payload.get("verdict", "")).upper() == "ATTACK":
+                        attacks += 1
+
         for row in table.flush_all():
             flows += 1
             row["Session ID"] = session_id

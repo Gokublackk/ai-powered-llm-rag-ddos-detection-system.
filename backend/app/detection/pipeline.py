@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from pydantic import ValidationError
@@ -15,8 +16,60 @@ from app.llm.factory import resolve_adapter
 from app.llm.json_parse import extract_json, verdict_from_retrieval
 from app.llm.prompt_templates import build_prompt
 from app.llm.verdict_schema import Verdict
+from app.ml.inference import predict_flow as predict_ml_flow
 from app.rag.templater import flow_to_text
 from app.rag.vector_store import VectorStore
+
+logger = logging.getLogger(__name__)
+
+
+def _severity_from_label(label: str) -> str:
+    label_upper = str(label).upper()
+    if "DDOS" in label_upper or "PORTSCAN" in label_upper or "WEB ATTACK" in label_upper:
+        return "high"
+    if "DOS" in label_upper or "BOT" in label_upper or "INFILTRATION" in label_upper:
+        return "medium"
+    return "low"
+
+
+def _ml_prediction(flow: FlowRecord) -> dict[str, Any] | None:
+    try:
+        return predict_ml_flow(flow)
+    except Exception:
+        logger.exception("ML flow prediction failed; continuing with fallback detection.")
+        return None
+
+
+def _ml_verdict(prediction: dict[str, Any] | None) -> Verdict | None:
+    if prediction is None:
+        return None
+    label = str(prediction.get("label") or "BENIGN")
+    confidence = float(prediction.get("confidence") or 0.0)
+    dataset_names = prediction.get("datasets") or ["configured training dataset"]
+    dataset_description = ", ".join(str(name) for name in dataset_names)
+    if label.upper() == "BENIGN":
+        return Verdict(
+            verdict="BENIGN",
+            attack_type="BENIGN",
+            confidence=min(max(confidence, 0.0), 1.0),
+            severity="low",
+            reasoning=f"Trained classifier identified the flow as benign using the {dataset_description} model.",
+            evidence_used=[],
+            recommended_action="Continue monitoring; no immediate containment is required.",
+            source="ml_detector",
+            skipped_llm=False,
+        )
+    return Verdict(
+        verdict="ATTACK",
+        attack_type=label,
+        confidence=min(max(confidence, 0.0), 1.0),
+        severity=_severity_from_label(label),
+        reasoning=f"The trained detector flagged the flow as {label} with confidence {confidence:.2f} using the {dataset_description} model.",
+        evidence_used=[],
+        recommended_action="Investigate the flow and review related network telemetry for containment if the signal persists.",
+        source="ml_detector",
+        skipped_llm=False,
+    )
 
 _store: VectorStore | None = None
 
@@ -55,9 +108,18 @@ async def analyze_flow(flow: FlowRecord, persist: bool = True, broadcast: bool =
     evidence = store.query(text, k=settings.retrieval_k)
 
     retrieval_guess = verdict_from_retrieval(evidence, source="retrieval")
+    ml_prediction = _ml_prediction(flow)
+    ml_guess = _ml_verdict(ml_prediction)
     candidate = looks_like_attack_candidate(flow)
     use_llm = True
-    if settings.enable_heuristic_prefilter and not candidate and retrieval_guess.verdict == "BENIGN":
+
+    if ml_guess is not None and ml_guess.verdict == "ATTACK":
+        verdict = ml_guess
+        verdict.source = "ml_detector"
+    elif ml_guess is not None and ml_guess.verdict == "BENIGN" and retrieval_guess.verdict == "ATTACK":
+        verdict = retrieval_guess
+        verdict.source = "retrieval"
+    elif settings.enable_heuristic_prefilter and not candidate and retrieval_guess.verdict == "BENIGN":
         verdict = retrieval_guess
         verdict.source = "prefilter"
         use_llm = False
@@ -68,6 +130,7 @@ async def analyze_flow(flow: FlowRecord, persist: bool = True, broadcast: bool =
             if llm_result is None:
                 verdict.source = "retrieval"
         except Exception:
+            logger.exception("LLM verdict failed; using retrieval fallback.")
             verdict = retrieval_guess
             verdict.source = "retrieval_fallback"
 
@@ -114,6 +177,9 @@ async def analyze_flow(flow: FlowRecord, persist: bool = True, broadcast: bool =
         }
         for item in evidence
     ]
+    if ml_prediction is not None:
+        payload["ml_prediction"] = ml_prediction
+
     if broadcast:
         await hub.broadcast({"type": "alert", "alert": payload})
     return payload

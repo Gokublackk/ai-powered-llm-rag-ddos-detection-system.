@@ -30,6 +30,12 @@ export default function AttackCsvTable() {
         </div>
         <div className="flex gap-2">
           <a
+            href="/api/alerts/export/json"
+            className="rounded-full border border-accent-teal/30 bg-accent-teal/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wide text-accent-teal"
+          >
+            Download incident bundle
+          </a>
+          <a
             href="/api/capture/logs/attacks.csv"
             className="rounded-full bg-accent-red/15 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wide text-accent-red"
           >

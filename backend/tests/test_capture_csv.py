@@ -59,6 +59,15 @@ def test_attack_csv_logger_appends(tmp_path):
     assert "1.1.1.1" in text
 
 
+def test_session_attack_path_stays_within_logs_dir(tmp_path):
+    logger = AttackCsvLogger(tmp_path)
+
+    path = logger.session_attack_path("capture/../../external")
+
+    assert path.parent.resolve() == tmp_path.resolve()
+    assert path.name == "attacks_capture_external.csv"
+
+
 def test_template_still_works():
     flow = FlowRecord(destination_port=80, syn_flag_count=1, flow_packets_s=12)
     text = flow_to_text(flow)

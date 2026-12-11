@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -115,7 +116,8 @@ class AttackCsvLogger:
         return list(reversed(rows[-limit:]))
 
     def session_attack_path(self, session_id: str) -> Path:
-        path = self.logs_dir / f"attacks_{session_id}.csv"
+        safe_session_id = re.sub(r"[^A-Za-z0-9_-]+", "_", session_id).strip("_")[:128]
+        path = self.logs_dir / f"attacks_{safe_session_id or 'unknown'}.csv"
         self._ensure(path, ATTACK_COLUMNS)
         return path
 

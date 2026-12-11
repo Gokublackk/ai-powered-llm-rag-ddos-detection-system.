@@ -1,0 +1,448 @@
+{
+  "artifact_dir": "data\\models\\cic-flow",
+  "dataset_fingerprint": "553c255e6565",
+  "dataset_files": [
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv",
+    "Monday-WorkingHours.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+    "Tuesday-WorkingHours.pcap_ISCX.csv",
+    "Wednesday-workingHours.pcap_ISCX.csv"
+  ],
+  "dataset_dir": "data\\cic2017",
+  "datasets": [
+    "CIC-IDS2017"
+  ],
+  "created_at": "2026-12-02T05:05:47Z",
+  "feature_columns": [
+    "Destination Port",
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Max",
+    "Fwd Packet Length Min",
+    "Fwd Packet Length Mean",
+    "Fwd Packet Length Std",
+    "Bwd Packet Length Max",
+    "Bwd Packet Length Min",
+    "Bwd Packet Length Mean",
+    "Bwd Packet Length Std",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Flow IAT Max",
+    "Flow IAT Min",
+    "Fwd IAT Total",
+    "Fwd IAT Mean",
+    "Fwd IAT Std",
+    "Fwd IAT Max",
+    "Fwd IAT Min",
+    "Bwd IAT Total",
+    "Bwd IAT Mean",
+    "Bwd IAT Std",
+    "Bwd IAT Max",
+    "Bwd IAT Min",
+    "Fwd PSH Flags",
+    "Bwd PSH Flags",
+    "Fwd URG Flags",
+    "Bwd URG Flags",
+    "Fwd Header Length",
+    "Bwd Header Length",
+    "Fwd Packets/s",
+    "Bwd Packets/s",
+    "Min Packet Length",
+    "Max Packet Length",
+    "Packet Length Mean",
+    "Packet Length Std",
+    "Packet Length Variance",
+    "FIN Flag Count",
+    "SYN Flag Count",
+    "RST Flag Count",
+    "PSH Flag Count",
+    "ACK Flag Count",
+    "URG Flag Count",
+    "CWE Flag Count",
+    "ECE Flag Count",
+    "Down/Up Ratio",
+    "Average Packet Size",
+    "Avg Fwd Segment Size",
+    "Avg Bwd Segment Size",
+    "Fwd Avg Bytes/Bulk",
+    "Fwd Avg Packets/Bulk",
+    "Fwd Avg Bulk Rate",
+    "Bwd Avg Bytes/Bulk",
+    "Bwd Avg Packets/Bulk",
+    "Bwd Avg Bulk Rate",
+    "Subflow Fwd Packets",
+    "Subflow Fwd Bytes",
+    "Subflow Bwd Packets",
+    "Subflow Bwd Bytes",
+    "Init_Win_bytes_forward",
+    "Init_Win_bytes_backward",
+    "act_data_pkt_fwd",
+    "min_seg_size_forward",
+    "Active Mean",
+    "Active Std",
+    "Active Max",
+    "Active Min",
+    "Idle Mean",
+    "Idle Std",
+    "Idle Max",
+    "Idle Min"
+  ],
+  "class_order": [
+    "BENIGN",
+    "Bot",
+    "DDoS",
+    "DoS",
+    "Heartbleed",
+    "Infiltration",
+    "Patator",
+    "PortScan",
+    "Web Attack"
+  ],
+  "class_counts": {
+    "BENIGN": 5000,
+    "DDoS": 5000,
+    "PortScan": 5000,
+    "Bot": 1966,
+    "Infiltration": 36,
+    "Web Attack": 2180,
+    "Patator": 5000,
+    "DoS": 5000,
+    "Heartbleed": 11
+  },
+  "max_rows_per_class": 5000,
+  "test_size": 0.2,
+  "evaluation": {
+    "split": "stratified random row split",
+    "test_samples": 5839,
+    "test_class_counts": {
+      "PortScan": 1000,
+      "BENIGN": 1000,
+      "DoS": 1000,
+      "Web Attack": 436,
+      "DDoS": 1000,
+      "Patator": 1000,
+      "Bot": 394,
+      "Infiltration": 7,
+      "Heartbleed": 2
+    },
+    "caveat": "Metrics may be optimistic for correlated flows from the same capture files."
+  },
+  "random_state": 42,
+  "winner": "random_forest",
+  "model_rankings": [
+    {
+      "name": "random_forest",
+      "accuracy": 0.9960609693440657,
+      "f1_macro": 0.9522484794904228,
+      "precision_macro": 0.9958292451403121,
+      "recall_macro": 0.9340821977248653,
+      "false_positive_rate_macro": 0.0005028786702793501,
+      "false_negative_rate_macro": 0.06591780227513473,
+      "attack_detection": {
+        "precision": 0.9977272727272727,
+        "recall": 0.9979334573258938,
+        "f1": 0.997830354375452,
+        "false_positive_rate": 0.011,
+        "false_negative_rate": 0.0020665426741062203,
+        "true_positives": 4829,
+        "false_positives": 11,
+        "true_negatives": 989,
+        "false_negatives": 10
+      },
+      "per_class": {
+        "BENIGN": {
+          "precision": 0.98998998998999,
+          "recall": 0.989,
+          "f1": 0.9894947473736868,
+          "support": 1000
+        },
+        "Bot": {
+          "precision": 0.9800498753117207,
+          "recall": 0.9974619289340102,
+          "f1": 0.9886792452830189,
+          "support": 394
+        },
+        "DDoS": {
+          "precision": 1.0,
+          "recall": 0.998,
+          "f1": 0.998998998998999,
+          "support": 1000
+        },
+        "DoS": {
+          "precision": 0.998,
+          "recall": 0.998,
+          "f1": 0.998,
+          "support": 1000
+        },
+        "Heartbleed": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "Infiltration": {
+          "precision": 1.0,
+          "recall": 0.42857142857142855,
+          "f1": 0.6,
+          "support": 7
+        },
+        "Patator": {
+          "precision": 0.999,
+          "recall": 0.999,
+          "f1": 0.999,
+          "support": 1000
+        },
+        "PortScan": {
+          "precision": 1.0,
+          "recall": 0.999,
+          "f1": 0.9994997498749375,
+          "support": 1000
+        },
+        "Web Attack": {
+          "precision": 0.9954233409610984,
+          "recall": 0.9977064220183486,
+          "f1": 0.9965635738831615,
+          "support": 436
+        }
+      }
+    },
+    {
+      "name": "extra_trees",
+      "accuracy": 0.9885254324370611,
+      "f1_macro": 0.9385209410504327,
+      "precision_macro": 0.9595743019996986,
+      "recall_macro": 0.9274957040920344,
+      "false_positive_rate_macro": 0.0014468188367302787,
+      "false_negative_rate_macro": 0.07250429590796564,
+      "attack_detection": {
+        "precision": 0.9907749077490775,
+        "recall": 0.9987600743955363,
+        "f1": 0.9947514665020067,
+        "false_positive_rate": 0.045,
+        "false_negative_rate": 0.0012399256044637321,
+        "true_positives": 4833,
+        "false_positives": 45,
+        "true_negatives": 955,
+        "false_negatives": 6
+      },
+      "per_class": {
+        "BENIGN": {
+          "precision": 0.9937565036420395,
+          "recall": 0.955,
+          "f1": 0.9739928607853137,
+          "support": 1000
+        },
+        "Bot": {
+          "precision": 0.9425837320574163,
+          "recall": 1.0,
+          "f1": 0.9704433497536946,
+          "support": 394
+        },
+        "DDoS": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 1000
+        },
+        "DoS": {
+          "precision": 0.9900891972249752,
+          "recall": 0.999,
+          "f1": 0.9945246391239423,
+          "support": 1000
+        },
+        "Heartbleed": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "Infiltration": {
+          "precision": 0.75,
+          "recall": 0.42857142857142855,
+          "f1": 0.5454545454545454,
+          "support": 7
+        },
+        "Patator": {
+          "precision": 0.9871414441147379,
+          "recall": 0.998,
+          "f1": 0.9925410243659871,
+          "support": 1000
+        },
+        "PortScan": {
+          "precision": 0.998001998001998,
+          "recall": 0.999,
+          "f1": 0.9985007496251874,
+          "support": 1000
+        },
+        "Web Attack": {
+          "precision": 0.9745958429561201,
+          "recall": 0.9678899082568807,
+          "f1": 0.9712313003452244,
+          "support": 436
+        }
+      }
+    },
+    {
+      "name": "logistic_regression",
+      "accuracy": 0.9597533824284981,
+      "f1_macro": 0.9321731609943035,
+      "precision_macro": 0.9288724008959268,
+      "recall_macro": 0.9387174753973058,
+      "false_positive_rate_macro": 0.005127615525036699,
+      "false_negative_rate_macro": 0.06128252460269411,
+      "attack_detection": {
+        "precision": 0.9646565495207667,
+        "recall": 0.998346765860715,
+        "f1": 0.9812125520463085,
+        "false_positive_rate": 0.177,
+        "false_negative_rate": 0.0016532341392849763,
+        "true_positives": 4831,
+        "false_positives": 177,
+        "true_negatives": 823,
+        "false_negatives": 8
+      },
+      "per_class": {
+        "BENIGN": {
+          "precision": 0.9903730445246691,
+          "recall": 0.823,
+          "f1": 0.8989623156744948,
+          "support": 1000
+        },
+        "Bot": {
+          "precision": 0.8466522678185745,
+          "recall": 0.9949238578680203,
+          "f1": 0.9148191365227538,
+          "support": 394
+        },
+        "DDoS": {
+          "precision": 0.9615014436958614,
+          "recall": 0.999,
+          "f1": 0.9798921039725356,
+          "support": 1000
+        },
+        "DoS": {
+          "precision": 0.9761431411530815,
+          "recall": 0.982,
+          "f1": 0.9790628115653041,
+          "support": 1000
+        },
+        "Heartbleed": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "Infiltration": {
+          "precision": 0.7142857142857143,
+          "recall": 0.7142857142857143,
+          "f1": 0.7142857142857143,
+          "support": 7
+        },
+        "Patator": {
+          "precision": 0.9558541266794626,
+          "recall": 0.996,
+          "f1": 0.9755142017629774,
+          "support": 1000
+        },
+        "PortScan": {
+          "precision": 0.9890329012961117,
+          "recall": 0.992,
+          "f1": 0.9905142286570144,
+          "support": 1000
+        },
+        "Web Attack": {
+          "precision": 0.9260089686098655,
+          "recall": 0.9472477064220184,
+          "f1": 0.9365079365079365,
+          "support": 436
+        }
+      }
+    },
+    {
+      "name": "dummy",
+      "accuracy": 0.17126220243192328,
+      "f1_macro": 0.03249337947393219,
+      "precision_macro": 0.019029133603547032,
+      "recall_macro": 0.1111111111111111,
+      "false_positive_rate_macro": 0.1111111111111111,
+      "false_negative_rate_macro": 0.8888888888888888,
+      "attack_detection": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 1.0,
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_negatives": 1000,
+        "false_negatives": 4839
+      },
+      "per_class": {
+        "BENIGN": {
+          "precision": 0.17126220243192328,
+          "recall": 1.0,
+          "f1": 0.29244041526538966,
+          "support": 1000
+        },
+        "Bot": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 394
+        },
+        "DDoS": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 1000
+        },
+        "DoS": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 1000
+        },
+        "Heartbleed": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 2
+        },
+        "Infiltration": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 7
+        },
+        "Patator": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 1000
+        },
+        "PortScan": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 1000
+        },
+        "Web Attack": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 436
+        }
+      }
+    }
+  ],
+  "model_sha256": "c53314e6868b72dd40759bdf85bb5fa9584ef4bd65214c54c2cf486ffccf4a82",
+  "artifact_signature": ""
+}

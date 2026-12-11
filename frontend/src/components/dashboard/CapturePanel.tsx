@@ -47,8 +47,11 @@ export default function CapturePanel({
 
   async function onStop() {
     setBusy(true);
+    onError(null);
     try {
       setStatus(await stopCapture());
+    } catch {
+      onError("Could not stop packet capture.");
     } finally {
       setBusy(false);
     }

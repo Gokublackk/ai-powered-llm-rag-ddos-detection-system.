@@ -1,98 +1,167 @@
 from __future__ import annotations
 
-import asyncio
 import json
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Query
-from sqlalchemy import desc, func, select
 
+from app.capture.engine import get_engine
 from app.config import get_settings
-from app.db.models import Alert, SessionLocal
 from app.detection.pipeline import analyze_csv_row, get_store
+from app.llm.factory import resolve_adapter, ollama_available
+from app.ml.train import load_registry
 
 router = APIRouter()
-_replay_task: asyncio.Task | None = None
-_replay_running = False
 
 
-def _alert_to_dict(row: Alert) -> dict[str, Any]:
+def _safe_store_count() -> int:
     try:
-        evidence = json.loads(row.evidence_json)
-    except json.JSONDecodeError:
-        evidence = []
+        store = get_store()
+        if store is None:
+            return 0
+        return int(store.count())
+    except Exception:
+        return 0
+
+
+def _rag_manifest() -> dict[str, Any]:
+    path = Path(get_settings().chroma_persist_dir) / "manifest.json"
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+async def _llm_snapshot() -> tuple[bool, str]:
+    ollama_up = False
+    adapter_name = "retrieval"
+    try:
+        ollama_up = await ollama_available()
+    except Exception:
+        ollama_up = False
+    try:
+        adapter = await resolve_adapter(ollama_is_available=ollama_up)
+        if adapter is not None:
+            adapter_name = adapter.name
+    except Exception:
+        adapter_name = "retrieval"
+    return ollama_up, adapter_name
+
+
+def _model_snapshot() -> dict[str, Any]:
+    try:
+        registry = load_registry()
+    except Exception:
+        return {"available": False, "reason": "Model registry could not be loaded."}
+    if not registry.get("available"):
+        return {"available": False, "reason": registry.get("reason", "No trained model is registered.")}
+    manifest = registry.get("manifest", {})
     return {
-        "id": row.id,
-        "created_at": row.created_at.isoformat() if row.created_at else None,
-        "verdict": row.verdict,
-        "attack_type": row.attack_type,
-        "confidence": row.confidence,
-        "severity": row.severity,
-        "reasoning": row.reasoning,
-        "recommended_action": row.recommended_action,
-        "evidence_used": evidence,
-        "flow_text": row.flow_text,
-        "destination_port": row.destination_port,
-        "flow_packets_s": row.flow_packets_s,
-        "source": row.source,
-        "true_label": row.true_label,
+        "available": True,
+        "winner": manifest.get("winner"),
+        "artifact_dir": manifest.get("artifact_dir"),
+        "dataset_fingerprint": manifest.get("dataset_fingerprint"),
+        "datasets": manifest.get("datasets", []),
+        "feature_columns": manifest.get("feature_columns", []),
+        "class_order": manifest.get("class_order", []),
+        "model_path": registry.get("model_path"),
+        "model_rankings": manifest.get("model_rankings", []),
     }
 
 
-@router.get("/alerts")
-def list_alerts(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)):
-    session = SessionLocal()
-    try:
-        total = session.scalar(select(func.count(Alert.id))) or 0
-        rows = session.scalars(
-            select(Alert).order_by(desc(Alert.id)).offset(offset).limit(limit)
-        ).all()
-        return {"total": total, "items": [_alert_to_dict(r) for r in rows]}
-    finally:
-        session.close()
+@router.get("/model/status")
+def model_status():
+    return _model_snapshot()
 
 
-@router.get("/stats")
-def stats():
-    session = SessionLocal()
-    try:
-        total = session.scalar(select(func.count(Alert.id))) or 0
-        attacks = session.scalar(select(func.count(Alert.id)).where(Alert.verdict == "ATTACK")) or 0
-        benign = session.scalar(select(func.count(Alert.id)).where(Alert.verdict == "BENIGN")) or 0
-        by_type = session.execute(
-            select(Alert.attack_type, func.count(Alert.id)).group_by(Alert.attack_type)
-        ).all()
-        store = get_store()
-        return {
-            "total": total,
-            "attacks": attacks,
-            "benign": benign,
-            "suspicious": total - attacks - benign,
-            "by_type": {name: count for name, count in by_type},
-            "index_size": store.count(),
-            "replay_running": _replay_running,
-        }
-    finally:
-        session.close()
-
-
-@router.get("/benchmark")
-def benchmark():
+@router.get("/rag/status")
+def rag_status():
     settings = get_settings()
-    path = Path(settings.benchmarks_dir) / "comparison.json"
-    if not path.exists():
-        return {
-            "bicnn_bilstm": {
-                "accuracy": None,
-                "precision": None,
-                "recall": None,
-                "f1": None,
-                "note": "Paste your BiCNN/BiLSTM thesis numbers here.",
-            },
-            "llm_rag": None,
-        }
-    return json.loads(path.read_text(encoding="utf-8"))
+    index_size = _safe_store_count()
+    rag_manifest = _rag_manifest()
+    return {
+        "available": index_size > 0,
+        "index_size": index_size,
+        "datasets": rag_manifest.get("datasets", []),
+        "embedding_model": settings.embedding_model,
+        "persist_dir": settings.chroma_persist_dir,
+    }
+
+
+@router.get("/diagnostics")
+async def diagnostics():
+    settings = get_settings()
+    index_size = _safe_store_count()
+    llm_available, llm_adapter = await _llm_snapshot()
+    model = _model_snapshot()
+    rag_manifest = _rag_manifest()
+    return {
+        "service": settings.app_name,
+        "environment": settings.environment,
+        "version": settings.app_version,
+        "model": {
+            "available": model.get("available", False),
+            "winner": model.get("winner"),
+            "model_path": model.get("model_path"),
+            "datasets": model.get("datasets", []),
+        },
+        "llm": {
+            "provider": settings.llm_provider,
+            "ollama_available": llm_available,
+            "anthropic_configured": bool(settings.anthropic_api_key),
+            "adapter": llm_adapter,
+        },
+        "rag": {
+            "index_size": index_size,
+            "available": index_size > 0,
+            "datasets": rag_manifest.get("datasets", []),
+            "embedding_model": settings.embedding_model,
+        },
+    }
+
+
+@router.get("/overview")
+async def overview():
+    settings = get_settings()
+    index_size = _safe_store_count()
+    llm_available, llm_adapter = await _llm_snapshot()
+    try:
+        capture = get_engine().status()
+    except Exception:
+        capture = {"running": False, "engine": "unavailable"}
+    model = _model_snapshot()
+    rag_manifest = _rag_manifest()
+    return {
+        "status": "ok",
+        "service": settings.app_name,
+        "environment": settings.environment,
+        "version": settings.app_version,
+        "llm_provider": settings.llm_provider,
+        "llm_adapter": llm_adapter,
+        "ollama_up": llm_available,
+        "index_size": index_size,
+        "model_available": model.get("available", False),
+        "model_winner": model.get("winner"),
+        "capture": capture,
+        "model": {
+            "available": model.get("available", False),
+            "winner": model.get("winner"),
+            "model_path": model.get("model_path"),
+            "datasets": model.get("datasets", []),
+        },
+        "llm": {
+            "provider": settings.llm_provider,
+            "ollama_available": llm_available,
+            "anthropic_configured": bool(settings.anthropic_api_key),
+            "adapter": llm_adapter,
+        },
+        "rag": {
+            "index_size": index_size,
+            "available": index_size > 0,
+            "datasets": rag_manifest.get("datasets", []),
+            "embedding_model": settings.embedding_model,
+        },
+    }
 
 
 @router.post("/detect")
@@ -104,64 +173,3 @@ async def detect(row: dict[str, Any]):
 async def ingest_flow(row: dict[str, Any], source: str = Query("live", min_length=1, max_length=80)):
     """CICFlowMeter / live_monitor.py / demo cloud-lab posts one flow object (CSV-column keys)."""
     return await analyze_csv_row(row, source_file=source)
-
-
-async def _replay_loop(n: int, interval: float) -> None:
-    global _replay_running
-    _replay_running = True
-    settings = get_settings()
-    data_dir = Path(settings.cic2017_data_dir)
-    files = sorted(data_dir.glob("*.csv"))
-    sent = 0
-    try:
-        import pandas as pd
-
-        mixed = []
-        # Prefer attack-heavy files first so the demo lights up.
-        ordered = sorted(files, key=lambda p: ("DDos" not in p.name and "DDoS" not in p.name, p.name))
-        for csv_path in ordered:
-            chunk = pd.read_csv(csv_path, nrows=400, low_memory=False)
-            chunk.columns = [str(c).strip() for c in chunk.columns]
-            mixed.extend([(csv_path.name, r) for r in chunk.to_dict(orient="records")])
-            if len(mixed) >= n * 3:
-                break
-        # Interleave benign and attacks when labels exist.
-        attacks = [m for m in mixed if str(m[1].get("Label", "")).strip().upper() != "BENIGN"]
-        benign = [m for m in mixed if str(m[1].get("Label", "")).strip().upper() == "BENIGN"]
-        queue = []
-        while attacks or benign:
-            if attacks:
-                queue.append(attacks.pop(0))
-            if benign:
-                queue.append(benign.pop(0))
-        for source, row in queue[:n]:
-            if not _replay_running:
-                break
-            await analyze_csv_row(row, source_file=f"replay:{source}")
-            sent += 1
-            await asyncio.sleep(interval)
-    finally:
-        _replay_running = False
-
-
-@router.post("/replay/start")
-async def replay_start(n: int = 40, interval: float | None = None):
-    global _replay_task, _replay_running
-    if _replay_running:
-        return {"status": "already_running"}
-    settings = get_settings()
-    delay = interval if interval is not None else settings.replay_interval_sec
-    _replay_task = asyncio.create_task(_replay_loop(n, delay))
-    return {"status": "started", "n": n, "interval": delay}
-
-
-@router.post("/replay/stop")
-async def replay_stop():
-    global _replay_running
-    _replay_running = False
-    return {"status": "stopping"}
-
-
-@router.get("/replay/status")
-def replay_status():
-    return {"running": _replay_running}

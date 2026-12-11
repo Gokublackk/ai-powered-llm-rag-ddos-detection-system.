@@ -87,6 +87,28 @@ CIC_FEATURE_COLUMNS = [
     "Idle Min",
 ]
 
+# Versioned mapping for CIC-DDoS2019 and CICFlowMeter variants.
+# Keys are canonical CIC feature names. Values are accepted source aliases.
+CIC_FEATURE_MAPPINGS_V1: dict[str, tuple[str, ...]] = {
+    name: (
+        name,
+        "Dst Port" if name == "Destination Port" else
+        "Tot Fwd Pkts" if name == "Total Fwd Packets" else
+        "Tot Bwd Pkts" if name == "Total Backward Packets" else
+        "TotLen Fwd Pkts" if name == "Total Length of Fwd Packets" else
+        "TotLen Bwd Pkts" if name == "Total Length of Bwd Packets" else
+        "Fwd Pkt Len Max" if name == "Fwd Packet Length Max" else
+        "Fwd Pkt Len Mean" if name == "Fwd Packet Length Mean" else
+        "Fwd Pkt Len Std" if name == "Fwd Packet Length Std" else
+        "Bwd Pkt Len Max" if name == "Bwd Packet Length Max" else
+        "Bwd Pkt Len Mean" if name == "Bwd Packet Length Mean" else
+        "Bwd Pkt Len Std" if name == "Bwd Packet Length Std" else
+        name,
+    )
+    for name in CIC_FEATURE_COLUMNS
+}
+CIC_FEATURE_MAPPING_VERSION = "cic-compatible-v1"
+
 
 def _to_float(value: Any, default: float = 0.0) -> float:
     if value is None:
@@ -232,6 +254,35 @@ def normalize_label(label: str | None) -> str | None:
         "Web Attack – Sql Injection": "Web Attack - Sql Injection",
     }
     return replacements.get(text, text)
+
+
+def normalize_dataset_label(label: str | None) -> str | None:
+    text = normalize_label(label)
+    if not text:
+        return None
+    normalized = re.sub(r"[\s_-]+", " ", text).strip().upper()
+    compact = re.sub(r"[\s_-]+", "", normalized)
+    if normalized == "BENIGN":
+        return "BENIGN"
+    if any(token in compact for token in ("DDOS", "DRDOS", "UDPLAG")):
+        return "DDoS"
+    if normalized in {"SYN", "SYN FLOOD", "TFTP"}:
+        return "DDoS"
+    if "PORTSCAN" in normalized or "PORT SCAN" in normalized or "SCAN" in normalized:
+        return "PortScan"
+    if "INFILTRATION" in normalized:
+        return "Infiltration"
+    if "HEARTBLEED" in normalized:
+        return "Heartbleed"
+    if "WEB ATTACK" in normalized:
+        return "Web Attack"
+    if "DOS" in normalized:
+        return "DoS"
+    if "FTP" in normalized or "PATATOR" in normalized or "SSH" in normalized:
+        return "Patator"
+    if "BOT" in normalized:
+        return "Bot"
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def flow_from_csv_row(row: dict[str, Any], source_file: str | None = None) -> FlowRecord:

@@ -1,0 +1,197 @@
+{
+  "bicnn_bilstm": {
+    "accuracy": null,
+    "precision": null,
+    "recall": null,
+    "f1": null,
+    "note": "Replace these nulls with your BiCNN+BiLSTM test-split numbers from the previous model."
+  },
+  "llm_rag": {
+    "accuracy": 0.2857142857142857,
+    "precision": 0.16666666666666666,
+    "recall": 0.2222222222222222,
+    "f1": 0.18518518518518517,
+    "n_samples": 7,
+    "labels": [
+      "BENIGN",
+      "Bot",
+      "DDoS",
+      "DoS slowloris",
+      "FTP-Patator",
+      "Patator",
+      "PortScan",
+      "Web Attack",
+      "Web Attack \ufffd Brute Force"
+    ],
+    "confusion_matrix": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    ],
+    "classification_report": {
+      "BENIGN": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 1.0
+      },
+      "Bot": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 1.0
+      },
+      "DDoS": {
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1-score": 0.6666666666666666,
+        "support": 1.0
+      },
+      "DoS slowloris": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 1.0
+      },
+      "FTP-Patator": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 1.0
+      },
+      "Patator": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "PortScan": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 1.0
+      },
+      "Web Attack": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 0.0
+      },
+      "Web Attack \ufffd Brute Force": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 1.0
+      },
+      "accuracy": 0.2857142857142857,
+      "macro avg": {
+        "precision": 0.16666666666666666,
+        "recall": 0.2222222222222222,
+        "f1-score": 0.18518518518518517,
+        "support": 7.0
+      },
+      "weighted avg": {
+        "precision": 0.21428571428571427,
+        "recall": 0.2857142857142857,
+        "f1-score": 0.23809523809523808,
+        "support": 7.0
+      }
+    }
+  }
+}

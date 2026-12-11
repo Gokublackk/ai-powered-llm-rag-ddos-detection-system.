@@ -1,4 +1,3 @@
-@"
 # =========================
 # Python
 # =========================
@@ -17,33 +16,41 @@ backend/venv/
 backend/.venv/
 
 # =========================
-# Node
+# Node / Frontend
 # =========================
 node_modules/
 frontend/node_modules/
+dist/
+frontend/dist/
 npm-debug.log*
 yarn-debug.log*
 
 # =========================
-# Environment / Secrets
+# Environment / Secrets / TLS
 # =========================
 .env
 .env.*
 !.env.example
+!backend/.env.example
 *.pem
+certs/
 
 # =========================
-# Large CIC-IDS2017 Dataset
+# Large CIC Datasets
 # =========================
 backend/data/cic2017/*.csv
+backend/data/cic_ddos2019/**/*.csv
+backend/data/datasets/
 
 # =========================
 # Runtime-generated data
 # =========================
+backend/data/alerts.db
 backend/data/logs/*
 backend/data/pcaps/*
 backend/data/live/*
 backend/data/chroma_store/*
+backend/data/reports/*
 
 # Keep directory placeholders
 !backend/data/logs/.gitkeep
@@ -56,7 +63,7 @@ backend/data/chroma_store/*
 !backend/data/benchmarks/*.json
 
 # =========================
-# ML model artifacts
+# ML model artifacts (untrained/checkpoints ignored; trained registry manifest/joblib kept)
 # =========================
 *.pt
 *.pth
@@ -73,6 +80,3 @@ backend/data/chroma_store/*
 .idea/
 .DS_Store
 Thumbs.db
-"@ | Set-Content .gitignore
-# Generated database
-backend/data/alerts.db

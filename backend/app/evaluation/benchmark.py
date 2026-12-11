@@ -11,21 +11,33 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 
 from app.config import get_settings
 from app.detection.pipeline import analyze_flow
-from app.ingestion.flow_normalizer import flow_from_csv_row, normalize_label
+from app.ingestion.flow_normalizer import flow_from_csv_row, normalize_dataset_label
 
 
-def _load_eval_rows(per_class: int) -> list[dict]:
+def _load_eval_rows(per_class: int, dataset_id: str = "CIC-IDS2017") -> list[dict]:
     settings = get_settings()
-    data_dir = Path(settings.cic2017_data_dir)
+    data_dir = (
+        Path(settings.cic2019_data_dir)
+        if dataset_id == "CIC-DDoS2019"
+        else Path(settings.cic2017_data_dir)
+    )
+    if not data_dir.exists():
+        legacy = Path(settings.BACKEND_ROOT if hasattr(settings, "BACKEND_ROOT") else "") if False else None
+        if dataset_id == "CIC-DDoS2019":
+            data_dir = Path(__file__).resolve().parents[2] / "data" / "cic_ddos2019"
+    if not data_dir.exists():
+        raise FileNotFoundError(f"{dataset_id} CSV dataset was not found at {data_dir}.")
     buckets: dict[str, list[dict]] = defaultdict(list)
-    for csv_path in sorted(data_dir.glob("*.csv")):
+    for csv_path in sorted(data_dir.rglob("*.csv")):
+        if not csv_path.is_file():
+            continue
         chunk = pd.read_csv(csv_path, nrows=25_000, low_memory=False)
         chunk.columns = [str(c).strip() for c in chunk.columns]
         # Use later rows so they are less likely to be the same as index samples.
         if len(chunk) > 400:
             chunk = chunk.iloc[200:]
         for record in chunk.to_dict(orient="records"):
-            label = normalize_label(record.get("Label"))
+            label = normalize_dataset_label(record.get("Label"))
             if not label:
                 continue
             if len(buckets[label]) < per_class:
@@ -37,9 +49,9 @@ def _load_eval_rows(per_class: int) -> list[dict]:
     return rows
 
 
-async def run_benchmark(per_class: int = 8) -> dict:
+async def run_benchmark(per_class: int = 8, dataset_id: str = "CIC-IDS2017") -> dict:
     settings = get_settings()
-    rows = _load_eval_rows(per_class)
+    rows = _load_eval_rows(per_class, dataset_id)
     y_true: list[str] = []
     y_pred: list[str] = []
     for record in rows:
@@ -57,6 +69,9 @@ async def run_benchmark(per_class: int = 8) -> dict:
         "precision": float(precision_score(y_true, y_pred, average="macro", zero_division=0)),
         "recall": float(recall_score(y_true, y_pred, average="macro", zero_division=0)),
         "f1": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
+        "precision_weighted": float(precision_score(y_true, y_pred, average="weighted", zero_division=0)),
+        "recall_weighted": float(recall_score(y_true, y_pred, average="weighted", zero_division=0)),
+        "f1_weighted": float(f1_score(y_true, y_pred, average="weighted", zero_division=0)),
         "n_samples": len(y_true),
         "labels": labels,
         "confusion_matrix": matrix,
