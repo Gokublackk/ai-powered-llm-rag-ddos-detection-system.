@@ -94,33 +94,37 @@ export default function CapturePanel({
         </div>
         <span
           className={`rounded-full border px-3 py-1 font-mono text-[11px] uppercase ${
-            npcap ? "border-accent-teal/30 text-accent-teal" : "border-accent-red/30 text-accent-red"
+            status === null
+              ? "border-white/10 text-slate-400"
+              : npcap
+                ? "border-accent-teal/30 text-accent-teal"
+                : "border-accent-red/30 text-accent-red"
           }`}
         >
-          {npcap ? "Npcap ready" : "Npcap missing"}
+          {status === null ? "Checking Npcap" : npcap ? "Npcap ready" : "Npcap missing"}
         </span>
       </div>
 
       <div className="mt-4 grid gap-3 lg:grid-cols-12">
         <label className="lg:col-span-5">
           <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">Interface</span>
-          <select
+          <input
+            list="capture-interfaces"
+            aria-label="Network interface"
             value={iface}
             onChange={(event) => setIface(event.target.value)}
+            placeholder={status?.interfaces.length ? "Search or select an interface" : "No interface available"}
             className="mt-1 w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-sm text-white"
-          >
-            {(status?.interfaces.length ? status.interfaces : [{ name: "", description: "No NIC listed" }]).map(
-              (item) => (
-                <option key={item.name || "empty"} value={item.name}>
-                  {item.description || item.name || "Unknown NIC"}
-                </option>
-              ),
-            )}
-          </select>
+          />
+          <datalist id="capture-interfaces">
+            {status?.interfaces.map((item) => (
+              <option key={item.name} value={item.name} label={item.description || item.name} />
+            ))}
+          </datalist>
         </label>
         <div className="flex flex-wrap items-end gap-2 lg:col-span-7">
           <button
-            disabled={busy || status?.running}
+            disabled={busy || status?.running || !iface}
             onClick={() => void onStart()}
             className="rounded-full bg-accent-teal px-4 py-2 text-sm font-medium text-ink-950 disabled:opacity-40"
           >
@@ -147,13 +151,17 @@ export default function CapturePanel({
 
       <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Session" value={status?.session_id || "—"} mono />
-        <Stat label="Packets" value={String(status?.packets ?? 0)} />
-        <Stat label="Flows" value={String(status?.flows ?? 0)} />
-        <Stat label="Attacks logged" value={String(status?.attacks ?? 0)} danger />
+        <Stat label="Packets" value={status ? String(status.packets) : "—"} />
+        <Stat label="Flows" value={status ? String(status.flows) : "—"} />
+        <Stat label="Attacks logged" value={status ? String(status.attacks) : "—"} danger />
       </dl>
       <p className="mt-3 font-mono text-[11px] text-slate-500">
-        Engine {status?.engine || "python-cicflowmeter"}
-        {status?.java_cicflowmeter?.found ? ` · Java CICFlowMeter ${status.java_cicflowmeter.path}` : " · bundled CIC exporter"}
+        Engine {status?.engine || "Unavailable"}
+        {status?.java_cicflowmeter?.found
+          ? ` · Java CICFlowMeter ${status.java_cicflowmeter.path}`
+          : status
+            ? " · bundled CIC exporter"
+            : ""}
       </p>
       {pcapNote && <p className="mt-2 text-xs text-accent-teal">{pcapNote}</p>}
       {status?.last_error && <p className="mt-2 text-xs text-accent-red">{status.last_error}</p>}

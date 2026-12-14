@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI-Powered LLM &amp; RAG DDoS Detection System — Workflow &amp; Architecture</title>
+  <style>
+    :root {
+      --background: #0b1020;
+      --card: #12192e;
+      --foreground: #e6ecf8;
+      --muted-foreground: #96a4c4;
+      --border: #263252;
+      --card-border: #1e2946;
+      --primary: #5b8cff;
+      --primary-foreground: #ffffff;
+      --accent: #38bdf8;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --code-foreground: #a5c4ff;
+      --placeholder: #6e7ea3;
+    }
+
+    html[data-theme="light"] {
+      --background: #f4f7fb;
+      --card: #ffffff;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --border: #cbd5e1;
+      --card-border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --accent: #0284c7;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --code-foreground: #1d4ed8;
+      --placeholder: #94a3b8;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .subcard {
+      background: var(--background);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .badges-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      color: var(--muted-foreground);
+    }
+
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      animation: pulseDot 1.6s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+
+    h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+    h2 { margin: 0; font-size: 15px; font-weight: 600; }
+    h3 { margin: 0; font-size: 13px; font-weight: 600; }
+    p { margin: 0; }
+
+    .subtitle {
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--muted-foreground);
+      max-width: 740px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(110px, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 640px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); width: 100%; }
+    }
+
+    .stat-box {
+      border: 1px solid var(--border);
+      background: var(--background);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    .stat-label { font-size: 12px; color: var(--muted-foreground); }
+    .stat-val { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+    .tabs-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--card-border);
+    }
+
+    .tabs-list {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { border-color: var(--primary); }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+
+    .select, .input {
+      background: var(--background);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .input::placeholder { color: var(--placeholder); }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .controls-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .field-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      white-space: nowrap;
+      margin-top: 10px;
+      padding-bottom: 2px;
+    }
+
+    .canvas-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--card-border);
+      background: var(--background);
+      border-radius: 10px;
+      padding: 8px;
+    }
+
+    .inspector-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 900px) {
+      .inspector-grid { grid-template-columns: 1fr; }
+    }
+
+    .phases-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 780px) {
+      .phases-grid { grid-template-columns: 1fr; }
+    }
+
+    .folders-layout {
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .folders-layout { grid-template-columns: 1fr; }
+    }
+
+    .stack-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 900px) {
+      .stack-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 600px) {
+      .stack-grid { grid-template-columns: 1fr; }
+    }
+
+    .tint-primary {
+      background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+      border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+      color: var(--primary);
+    }
+    .tint-success {
+      background-color: color-mix(in srgb, var(--success) 14%, transparent);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+      color: var(--success);
+    }
+    .tint-warning {
+      background-color: color-mix(in srgb, var(--warning) 14%, transparent);
+      border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+      color: var(--warning);
+    }
+    .tint-error {
+      background-color: color-mix(in srgb, var(--error) 14%, transparent);
+      border-color: color-mix(in srgb, var(--error) 45%, transparent);
+      color: var(--error);
+    }
+    .tint-accent {
+      background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      color: var(--accent);
+    }
+
+    .code-chip {
+      font-size: 12px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      color: var(--code-foreground);
+      display: inline-block;
+    }
+
+    .tag-chip {
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+      display: inline-block;
+    }
+
+    .hidden { display: none !important; }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); opacity: 0.75; }
+      50% { transform: scale(1.12); opacity: 0.25; }
+    }
+    .flow-line-animated {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 0.9s linear infinite;
+    }
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.5s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="card">
+      <div class="header-top">
+        <div>
+          <div class="badges-row">
+            <span class="pill tint-primary">
+              <span class="dot-live"></span>
+              Hybrid AI Security Architecture
+            </span>
+            <span class="pill">78 CIC Features &bull; ML + RAG + LLM</span>
+          </div>
+          <h1>AI-Powered LLM &amp; RAG DDoS Detection System</h1>
+          <p class="subtitle">
+            Interactive walkthrough of all 8 pipeline phases, animated decision routing, technologies &amp; techniques used per stage, and the contribution of every folder in the repository.
+          </p>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Pipeline Phases</div>
+            <div class="stat-val">8 Stages</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Flow Schema</div>
+            <div class="stat-val">78 Features</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Detection Layers</div>
+            <div class="stat-val">4 Signals</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Test Suite</div>
+            <div class="stat-val" style="color: var(--success);">50 Passing</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs-bar">
+        <nav class="tabs-list" role="tablist">
+          <button data-tab="flow" class="tab-btn btn">1. Animated Workflow</button>
+          <button data-tab="phases" class="tab-btn btn">2. Phases &amp; Techniques</button>
+          <button data-tab="folders" class="tab-btn btn">3. Folder Contributions</button>
+          <button data-tab="stack" class="tab-btn btn">4. Tech Stack &amp; Docker Modes</button>
+        </nav>
+        <button id="themeToggle" class="btn" title="Switch Light / Dark Theme">Theme: Dark</button>
+      </div>
+    </header>
+
+    <!-- TAB 1: ANIMATED WORKFLOW -->
+    <section id="tab-flow" class="tab-panel" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card">
+        <div class="controls-row">
+          <div class="controls-group">
+            <label class="field-label">
+              <span>Ingress Source</span>
+              <select id="sourceSelect" class="select">
+                <option value="npcap">Live Npcap NIC (capture/npcap.py)</option>
+                <option value="pcap">Offline PCAP Upload (/api/capture/pcap)</option>
+                <option value="replay">CIC Replay / Cloud Lab (:8501)</option>
+                <option value="java">Java CICFlowMeter (live_monitor.py)</option>
+              </select>
+            </label>
+
+            <label class="field-label">
+              <span>Decision Branch</span>
+              <select id="scenarioSelect" class="select">
+                <option value="ml_attack">DDoS Flood &rarr; ML Fast-Path (ml_detector)</option>
+                <option value="llm_rag">Ambiguous Attack &rarr; RAG + LLM (ollama/anthropic)</option>
+                <option value="prefilter">Normal Traffic &rarr; Heuristic Prefilter (skip LLM)</option>
+                <option value="rag_override">ML Benign / RAG Attack &rarr; Retrieval Override</option>
+                <option value="fallback">LLM Unavailable &rarr; Retrieval Fallback</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="controls-group">
+            <button id="playPauseBtn" class="btn btn-primary">Pause</button>
+            <button id="stepBtn" class="btn">Next Phase &rarr;</button>
+            <button id="resetBtn" class="btn">Restart</button>
+            <label class="field-label">
+              <span>Speed</span>
+              <select id="speedSelect" class="select">
+                <option value="0.6">0.6x</option>
+                <option value="1" selected>1x</option>
+                <option value="1.8">1.8x</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div id="phaseStepper" class="stepper"></div>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="controls-row">
+          <div style="font-size:13px; font-weight:600;">
+            Live Packet &rarr; Flow &rarr; AI Verdict Animation (click any node to inspect)
+          </div>
+          <div id="activeBranchBadge" class="pill tint-primary">Branch: ml_detector</div>
+        </div>
+
+        <div class="canvas-wrap">
+          <svg id="pipelineSvg" viewBox="0 0 980 350" style="width:100%; min-width:780px; height:auto; display:block; user-select:none;" aria-label="Animated Detection Pipeline Flowchart">
+            <defs>
+              <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--border)" />
+              </marker>
+              <marker id="arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" />
+              </marker>
+              <marker id="arrow-success" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success)" />
+              </marker>
+              <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+              </marker>
+            </defs>
+            <g id="svgEdges"></g>
+            <g id="svgNodes"></g>
+            <g id="movingOrb" style="pointer-events:none;">
+              <circle r="13" fill="var(--primary)" opacity="0.22" class="pulse-ring"></circle>
+              <circle r="7" fill="var(--primary)" stroke="var(--background)" stroke-width="2"></circle>
+            </g>
+          </svg>
+        </div>
+
+        <div id="phaseInspector" class="inspector-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PHASES & TECHNIQUES MATRIX -->
+    <section id="tab-phases" class="tab-panel hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card controls-row">
+        <div style="font-size:13px; color:var(--muted-foreground);">
+          Filter by lifecycle stage to inspect exact libraries, algorithms, and techniques per phase.
+        </div>
+        <div class="controls-group" id="phaseFilterBar">
+          <button data-cat="all" class="phase-filter btn">All Phases</button>
+          <button data-cat="ingress" class="phase-filter btn">Ingress &amp; Features</button>
+          <button data-cat="ai" class="phase-filter btn">ML, RAG &amp; LLM</button>
+          <button data-cat="output" class="phase-filter btn">Storage, API &amp; UI</button>
+          <button data-cat="offline" class="phase-filter btn">Training &amp; Evaluation</button>
+        </div>
+      </div>
+      <div id="phasesGrid" class="phases-grid"></div>
+    </section>
+
+    <!-- TAB 3: FOLDER CONTRIBUTIONS -->
+    <section id="tab-folders" class="tab-panel hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card controls-row">
+        <div style="font-size:13px; color:var(--muted-foreground);">
+          Select any folder in the codebase to see how it works, every file inside it, and its contribution.
+        </div>
+        <input id="folderSearch" type="search" class="input" style="min-width:260px;" placeholder="Filter folders or files (e.g. rag, npcap, train)..." />
+      </div>
+
+      <div class="folders-layout">
+        <div id="folderList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <div id="folderDetail" class="card" style="display:flex; flex-direction:column; gap:14px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TECH STACK & DOCKER MODES -->
+    <section id="tab-stack" class="tab-panel hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="controls-row">
+          <div>
+            <h2>Deployment Modes &amp; Container Movement</h2>
+            <p style="font-size:12px; color:var(--muted-foreground); margin-top:2px;">
+              Switch between Docker Compose and Native Windows Live Capture to see how requests, DB writes, and Ollama calls travel.
+            </p>
+          </div>
+          <div class="controls-group">
+            <button data-mode="docker" class="mode-btn btn">Docker Compose Stack</button>
+            <button data-mode="native" class="mode-btn btn">Native Windows + Npcap</button>
+          </div>
+        </div>
+        <div id="deploymentDiagram" class="canvas-wrap"></div>
+      </div>
+
+      <div id="techStackGrid" class="stack-grid"></div>
+    </section>
+
+  </div>
+
+  <script>
+    const PHASES = [
+      {
+        id: "p1", step: 1, title: "Packet & Flow Ingress", short: "1. Ingress", x: 90, y: 95, category: "ingress",
+        modules: ["backend/app/capture/npcap.py", "backend/app/api/routes_capture.py", "backend/app/api/routes_replay.py", "cloud_lab/app.py", "scripts/live_monitor.py"],
+        techniques: ["Npcap WinPcap-compatible live NIC sniffing (Scapy)", "PCAP/PCAPNG multipart upload (200 MB cap)", "CIC CSV dataset replay streamer", "Directory tailing watcher (watchdog / polling)"],
+        tech: ["Scapy 2.6+", "Npcap", "FastAPI UploadFile", "Streamlit 1.39+"],
+        payloadIn: "Raw Ethernet/IP/TCP/UDP packets OR CSV flow rows",
+        payloadOut: "PacketEvent stream OR raw CSV row dict",
+        description: "Captures live network packets from a Windows NIC via Npcap, accepts offline .pcap/.pcapng uploads, streams demo flows from CIC-IDS2017/2019, or receives JSON flows from Cloud Lab and Java CICFlowMeter."
+      },
+      {
+        id: "p2", step: 2, title: "CIC Flow Aggregation", short: "2. Flow Export", x: 270, y: 95, category: "ingress",
+        modules: ["backend/app/capture/cic_exporter.py", "backend/app/capture/engine.py"],
+        techniques: ["5-tuple bidirectional flow grouping", "Idle timeout (8s) & Active timeout (120s) windowing", "Forward/Backward packet length, IAT, TCP flag & bulk statistics"],
+        tech: ["Python dataclasses", "statistics", "Background capture thread"],
+        payloadIn: "PacketEvent(ts, src, dst, sport, dport, proto, length, flags)",
+        payloadOut: "78-column CICFlowMeter-compatible flow dictionary",
+        description: "Aggregates individual packets into bidirectional flows and computes the exact 78 CIC-IDS2017/2019 statistical features (Flow Duration, IAT Mean/Std, Packet Length Variance, SYN/FIN/PSH/ACK flags, Active/Idle times)."
+      },
+      {
+        id: "p3", step: 3, title: "Schema Normalization", short: "3. Normalize", x: 450, y: 95, category: "ingress",
+        modules: ["backend/app/ingestion/flow_normalizer.py", "backend/app/ingestion/flow_listener.py"],
+        techniques: ["Canonical 78-feature schema (cic-compatible-v1)", "NaN / Infinity sanitization & duplicate column removal", "Cross-dataset label normalization (DrDoS_DNS, UDPLag, Syn -> DDoS)"],
+        tech: ["Pydantic v2", "NumPy", "Pandas"],
+        payloadIn: "Raw flow dict (mixed whitespace headers or missing cols)",
+        payloadOut: "Validated FlowRecord object (strict numeric vector)",
+        description: "Strips BOM/whitespace, aligns columns in deterministic CIC_FEATURE_COLUMNS order, sanitizes NaN/Inf, excludes IP/target leakage from ML features, and maps 2017 & 2019 labels to a unified taxonomy."
+      },
+      {
+        id: "p4", step: 4, title: "Supervised ML + Heuristics", short: "4. ML & Rules", x: 645, y: 95, category: "ai",
+        modules: ["backend/app/ml/inference.py", "backend/app/detection/heuristics.py"],
+        techniques: ["RandomForest / ExtraTrees multiclass inference", "HMAC-SHA256 signed artifact integrity check", "Fast latency prefilter (packet rate, byte rate, one-way HTTP, tiny SYN probes)"],
+        tech: ["scikit-learn 1.5+", "joblib", "HMAC-SHA256"],
+        payloadIn: "78-feature FlowRecord vector",
+        payloadOut: "ml_prediction (class + confidence) & candidate boolean",
+        description: "Runs the trained scikit-learn classifier (RandomForest winner on CIC-IDS2017) in milliseconds while heuristics check for extreme pps/bps, HTTP floods, or SYN scans to decide if LLM reasoning can be skipped."
+      },
+      {
+        id: "p5", step: 5, title: "RAG Vector Retrieval", short: "5. RAG Store", x: 840, y: 95, category: "ai",
+        modules: ["backend/app/rag/templater.py", "backend/app/rag/embedder.py", "backend/app/rag/vector_store.py", "backend/app/rag/knowledge_base/attack_definitions.md"],
+        techniques: ["Feature-to-text templating for numeric flows", "TF-IDF or SBERT (BAAI/bge-small-en-v1.5) embeddings", "Cosine similarity top-k (k=5) neighbor + KB retrieval", "Retrieval majority-vote baseline"],
+        tech: ["TfidfVectorizer", "NumPy embeddings.npy", "SentenceTransformers (optional)"],
+        payloadIn: "FlowRecord -> natural language flow_to_text()",
+        payloadOut: "Top-5 nearest historical CIC flows & attack KB sections",
+        description: "Converts numeric flow stats into readable prose, embeds it, and retrieves the top-k closest labeled CIC flows plus written attack signatures from attack_definitions.md."
+      },
+      {
+        id: "p6", step: 6, title: "Pipeline Orchestrator & Conditional LLM", short: "6. LLM / Verdict", x: 645, y: 250, category: "ai",
+        modules: ["backend/app/detection/pipeline.py", "backend/app/llm/factory.py", "backend/app/llm/ollama_adapter.py", "backend/app/llm/anthropic_adapter.py", "backend/app/llm/prompt_templates.py", "backend/app/llm/verdict_schema.py", "backend/app/llm/json_parse.py"],
+        techniques: ["4-branch decision router (ml_detector -> retrieval -> prefilter -> LLM)", "Auto-resolved Ollama local or Anthropic Claude adapter", "Strict Pydantic JSON Verdict schema with 1x automatic retry", "Graceful retrieval_fallback when LLM is offline"],
+        tech: ["Ollama (llama3.1:8b-instruct)", "Anthropic Claude", "httpx", "Pydantic Verdict"],
+        payloadIn: "Flow text + ML prediction + Heuristic flag + 5 RAG evidence docs",
+        payloadOut: "Structured Verdict(verdict, attack_type, confidence, severity, reasoning, recommended_action)",
+        description: "Routes the flow through the optimal branch: immediate ML attack flag, RAG attack override, benign heuristic prefilter (low latency), or full LLM JSON reasoning grounded in RAG evidence."
+      },
+      {
+        id: "p7", step: 7, title: "Persistence & CSV Audit Trail", short: "7. Persist & CSV", x: 370, y: 250, category: "output",
+        modules: ["backend/app/db/models.py", "backend/app/db/session.py", "backend/app/capture/csv_logger.py"],
+        techniques: ["Relational Alert & triage history persistence", "Dual DB backend (SQLite local / PostgreSQL 16 Docker)", "Automatic append-only CSV audit logs (flows.csv, attacks.csv, per-session CSV)"],
+        tech: ["SQLAlchemy 2.0", "SQLite / psycopg3", "Python csv.DictWriter"],
+        payloadIn: "Verdict + FlowRecord + RAG evidence JSON",
+        payloadOut: "DB Alert row (id) + CSV rows in backend/data/logs/",
+        description: "Saves every alert with reasoning, evidence IDs, and triage status to SQLite or PostgreSQL, and appends flows/attacks to CSV files for live download and offline forensics."
+      },
+      {
+        id: "p8", step: 8, title: "WebSocket Broadcast & React UI", short: "8. Live UI", x: 115, y: 250, category: "output",
+        modules: ["backend/app/api/ws.py", "backend/app/main.py", "frontend/src/App.tsx", "frontend/src/hooks/useWebSocket.ts", "frontend/src/pages/WorkflowPage.tsx", "frontend/src/pages/EvaluationPage.tsx"],
+        techniques: ["Real-time WebSocket push (/ws/alerts)", "Token-bucket rate limiting & API key / security headers middleware", "Interactive 3D/visual pipeline & Research Mode console", "JSON incident bundle & PDF/CSV report export"],
+        tech: ["React 18", "TypeScript", "Vite 6", "Tailwind CSS", "Recharts", "Three.js (@react-three/fiber)", "ReportLab"],
+        payloadIn: "WebSocket JSON event + REST polling (/api/stats, /api/alerts)",
+        payloadOut: "Live SOC dashboard cards, charts, radar, triage actions & PDF reports",
+        description: "Streams verdicts immediately over WebSockets to the React dashboard, updating live charts, network radar, reasoning panels, CSV tables, and the Research Evaluation console."
+      }
+    ];
+
+    const OFFLINE_PHASES = [
+      {
+        id: "t1", step: "Train", title: "Supervised Model Training & Registry", category: "offline",
+        modules: ["backend/app/ml/train.py", "backend/scripts/training/train_cic_model.py"],
+        techniques: ["Deterministic reservoir sampling across discovered CSVs", "4-model tournament (Dummy, LogisticRegression, RandomForest, ExtraTrees)", "Winner selection by macro-F1 + binary attack-vs-benign FPR/FNR", "SHA-256 fingerprint + optional HMAC-SHA256 artifact signing"],
+        tech: ["scikit-learn Pipelines", "SimpleImputer + StandardScaler", "joblib"],
+        description: "Trains and benchmarks candidate models on CIC-IDS2017 or CIC-DDoS2019, exporting best_model.joblib and a full evaluation manifest.json."
+      },
+      {
+        id: "t2", step: "Index", title: "RAG Knowledge Base Indexing", category: "offline",
+        modules: ["backend/app/rag/knowledge_base/build_index.py", "backend/app/rag/knowledge_base/attack_definitions.md", "scripts/build_vector_index.bat", "scripts/build_vector_index.sh"],
+        techniques: ["Balanced per-class sampling from CIC-IDS2017 & CIC-DDoS2019", "Markdown section splitting for written attack playbooks", "Persisted NumPy vector matrix + TF-IDF/SBERT manifest with sklearn version guard"],
+        tech: ["Pandas chunked reader", "NumPy .npy", "TfidfVectorizer / SBERT"],
+        description: "Builds backend/data/chroma_store/ containing embedded flow examples and domain knowledge definitions for fast runtime similarity lookup."
+      },
+      {
+        id: "t3", step: "Eval", title: "Research Mode & Benchmarking", category: "offline",
+        modules: ["backend/app/evaluation/benchmark.py", "backend/app/evaluation/dataset_manager.py", "backend/app/api/evaluation_routes.py", "frontend/src/pages/EvaluationPage.tsx"],
+        techniques: ["Non-overlapping slice evaluation against BiCNN+BiLSTM baseline", "Dataset schema validation & zero-leakage diagnostics", "Persisted experiment runs & ReportLab PDF export"],
+        tech: ["scikit-learn metrics", "ReportLab PDF", "Recharts"],
+        description: "Powers /evaluation/* routes for academic comparison, confusion matrix inspection, dataset preprocessing validation, and experiment tracking."
+      }
+    ];
+
+    const SCENARIOS = {
+      ml_attack: {
+        label: "ml_detector (ML Fast-Path)", tint: "tint-error",
+        note: "Trained RandomForest predicts ATTACK (e.g., DDoS, confidence 0.99). Pipeline sets source='ml_detector' immediately without waiting on an external LLM."
+      },
+      llm_rag: {
+        label: "ollama / anthropic (RAG + LLM)", tint: "tint-warning",
+        note: "ML predicts BENIGN (or unavailable) and heuristics flag suspicious activity or retrieval disagrees; pipeline prompts Ollama/Anthropic with top-5 RAG evidence."
+      },
+      prefilter: {
+        label: "prefilter (LLM Skipped)", tint: "tint-success",
+        note: "ENABLE_HEURISTIC_PREFILTER=true, flow is not an attack candidate, and RAG neighbors are BENIGN -> returns BENIGN instantly (source='prefilter', used_llm=false)."
+      },
+      rag_override: {
+        label: "retrieval (RAG Override)", tint: "tint-accent",
+        note: "ML predicts BENIGN, but top-k RAG neighbors indicate ATTACK -> pipeline overrides with retrieval majority verdict (source='retrieval')."
+      },
+      fallback: {
+        label: "retrieval_fallback (Offline Safe)", tint: "tint-primary",
+        note: "Candidate requires LLM reasoning, but Ollama/Anthropic is unreachable or returns invalid JSON after retry -> falls back cleanly to RAG majority vote."
+      }
+    };
+
+    const SOURCE_NOTES = {
+      npcap: "Live NIC packets sniffed by Scapy + Npcap -> aggregated by cic_exporter.py.",
+      pcap: "Uploaded .pcap/.pcapng file parsed offline -> converted to 78-feature CIC flows.",
+      replay: "Pre-labeled CIC-2017/2019 CSV rows streamed by Replay or Cloud Lab (:8501) -> enters flow_normalizer.py.",
+      java: "External Java CICFlowMeter writes CSVs -> tailed by live_monitor.py / flow_listener.py -> POST /api/ingest/flow."
+    };
+
+    const PHASE6_SUB = {
+      ml_attack: "ML Hit (No LLM)",
+      llm_rag: "Ollama / Claude",
+      prefilter: "Prefilter (No LLM)",
+      rag_override: "RAG Override",
+      fallback: "RAG Fallback"
+    };
+
+    const FOLDERS = [
+      {
+        name: "backend/app/capture/", badge: "Phase 1 & 2",
+        role: "Live Packet Sniffing, PCAP Parsing, 78-Feature Flow Export & CSV Audit Trail",
+        contribution: "Bridges raw Layer-3/4 network packets into CIC-IDS2017-compatible flow records and writes verifiable CSV evidence logs for every captured session.",
+        files: [
+          { file: "npcap.py", desc: "Detects Windows Npcap/WinPcap availability and enumerates network interfaces via Scapy." },
+          { file: "cic_exporter.py", desc: "Groups packets by 5-tuple, applies idle (8s) and active (120s) timeouts, and computes all 78 CICFlowMeter features." },
+          { file: "engine.py", desc: "Manages the background capture thread, binds to FastAPI's asyncio event loop, and schedules flow classification." },
+          { file: "csv_logger.py", desc: "Appends all flows to flows.csv, detected attacks to attacks.csv, and per-session attacks to attacks_<session>.csv." }
+        ],
+        connectsTo: "Receives packets from NIC/PCAP -> feeds normalized flows into pipeline.py -> writes audit files to backend/data/logs/."
+      },
+      {
+        name: "backend/app/ingestion/", badge: "Phase 3",
+        role: "Canonical 78-Feature Normalization & External Flow Tailer",
+        contribution: "Guarantees feature parity between CIC-IDS2017, CIC-DDoS2019, Npcap captures, and Java CICFlowMeter outputs so models never suffer schema drift.",
+        files: [
+          { file: "flow_normalizer.py", desc: "Defines CIC_FEATURE_COLUMNS (78 features, cic-compatible-v1), sanitizes NaN/Infinity, strips whitespace/BOM, and normalizes attack labels." },
+          { file: "flow_listener.py", desc: "Async background directory watcher that tails external Java CICFlowMeter CSV outputs placed in backend/data/live/." }
+        ],
+        connectsTo: "Called by capture, replay, CSV CLI, ML trainer, and /api/ingest/flow before any inference runs."
+      },
+      {
+        name: "backend/app/ml/", badge: "Phase 4 & Training",
+        role: "Supervised ML Training Tournament & Fast Runtime Inference",
+        contribution: "Provides millisecond-latency multiclass attack detection and exports reproducible, SHA-256/HMAC-verifiable model registries.",
+        files: [
+          { file: "train.py", desc: "Reservoir-samples CIC CSVs, trains Dummy, LogisticRegression, RandomForest, and ExtraTrees pipelines, picks macro-F1 winner, writes best_model.joblib + manifest.json." },
+          { file: "inference.py", desc: "Loads and verifies the active model registry (with mtime/size caching and optional HMAC signature verification) and predicts class + confidence." }
+        ],
+        connectsTo: "Reads datasets from data/cic2017 or CIC_DDOS2019_DATA_DIR; outputs to data/models/; queried by pipeline.py."
+      },
+      {
+        name: "backend/app/rag/", badge: "Phase 5 & Indexing",
+        role: "Feature-to-Text Templating, Embeddings & Persisted Vector Store",
+        contribution: "Translates opaque numeric network statistics into natural language and retrieves nearest labeled historical attacks + written playbooks as RAG context.",
+        files: [
+          { file: "templater.py", desc: "Converts 78 numeric CIC flow attributes into descriptive text summaries for embedding and LLM prompting." },
+          { file: "embedder.py", desc: "Supports sentence-transformers (BAAI/bge-small-en-v1.5) and falls back cleanly to a persisted scikit-learn TF-IDF vectorizer." },
+          { file: "vector_store.py", desc: "Zero-external-DB persisted NumPy cosine-similarity vector store (backend/data/chroma_store/)." },
+          { file: "knowledge_base/attack_definitions.md", desc: "Curated cybersecurity signatures for DDoS, DoS, PortScan, Web Attack, Bot, and Infiltration." },
+          { file: "knowledge_base/build_index.py", desc: "CLI builder sampling labeled rows from CIC-IDS2017/2019 + KB sections to generate embeddings.npy and manifest.json." }
+        ],
+        connectsTo: "Populated offline via build_index.py; queried at runtime by pipeline.py."
+      },
+      {
+        name: "backend/app/detection/", badge: "Phase 4 & 6",
+        role: "Hybrid Decision Orchestrator & Heuristic Latency Prefilter",
+        contribution: "The core brain of the system: combines ML, RAG, heuristics, and conditional LLM reasoning into one unified verdict, persistence, CSV logging, and WebSocket broadcast flow.",
+        files: [
+          { file: "heuristics.py", desc: "Identifies obvious high-rate/SYN/HTTP flood candidates so clearly benign traffic skips expensive LLM calls, plus formats public_alert() payloads." },
+          { file: "pipeline.py", desc: "Implements analyze_flow(): executes RAG retrieval, ML prediction, 4-way verdict routing, Alert DB write, CSV logging, and hub.broadcast()." }
+        ],
+        connectsTo: "Orchestrates rag, ml, llm, db, csv_logger, and api/ws."
+      },
+      {
+        name: "backend/app/llm/", badge: "Phase 6",
+        role: "Provider-Agnostic LLM Reasoning & Structured JSON Guardrails",
+        contribution: "Produces human-readable SOC reasoning and recommended containment actions while enforcing strict Pydantic JSON output and offline fallback.",
+        files: [
+          { file: "base_adapter.py", desc: "Abstract base interface for LLM backends." },
+          { file: "factory.py", desc: "Auto-resolves Ollama (local), Anthropic Claude, or retrieval-only mode based on env config and live reachability." },
+          { file: "ollama_adapter.py", desc: "Async HTTP adapter calling Ollama (/api/generate) with llama3.1:8b-instruct." },
+          { file: "anthropic_adapter.py", desc: "Async HTTP adapter calling Anthropic Messages API." },
+          { file: "prompt_templates.py", desc: "Constructs grounded SOC analyst prompts combining flow prose and retrieved RAG evidence." },
+          { file: "verdict_schema.py", desc: "Pydantic schema validating verdict, attack_type, confidence, severity, reasoning, and recommended_action." },
+          { file: "json_parse.py", desc: "Extracts JSON from noisy LLM replies and computes retrieval majority-vote verdicts (verdict_from_retrieval)." }
+        ],
+        connectsTo: "Called conditionally by pipeline.py when heuristic prefilter/ML does not short-circuit."
+      },
+      {
+        name: "backend/app/db/", badge: "Phase 7",
+        role: "SQLAlchemy ORM & Multi-Database Persistence",
+        contribution: "Persists alerts, analyst triage states, timestamps, and research experiments across both local SQLite and Docker PostgreSQL 16.",
+        files: [
+          { file: "session.py", desc: "Configures SQLAlchemy engine and SessionLocal from DATABASE_URL." },
+          { file: "models.py", desc: "Defines Alert, triage audit fields, and experiment tables plus init_db() startup initialization." }
+        ],
+        connectsTo: "Written by pipeline.py; queried/updated by routes_alerts.py, routes_stats.py, and evaluation_routes.py."
+      },
+      {
+        name: "backend/app/api/ & main.py", badge: "Phase 8 & Security",
+        role: "FastAPI REST Surface, WebSocket Hub, Auth & Rate Limiting",
+        contribution: "Exposes all capture, replay, ingestion, alert triage, metrics, and evaluation endpoints with production security middleware.",
+        files: [
+          { file: "main.py", desc: "App lifespan, CORS, security headers, API-key verification, token-bucket rate limiter, and router registration." },
+          { file: "monitoring.py", desc: "Tracks request counts, error rates, SLO thresholds, and per-client token-bucket throttling." },
+          { file: "routes.py", desc: "/health, /api/metrics, /api/ingest/flow, /api/rag/status, /api/model/status." },
+          { file: "routes_alerts.py", desc: "Paginated alerts, PATCH triage updates, JSON incident bundle export, retention cleanup." },
+          { file: "routes_capture.py", desc: "NIC listing, live capture start/stop, PCAP upload, CSV log downloads." },
+          { file: "routes_replay.py", desc: "Demo stream start/stop over CIC datasets." },
+          { file: "routes_stats.py", desc: "Aggregated counts, attack type breakdown, and timeline series." },
+          { file: "evaluation_routes.py", desc: "Research console endpoints (datasets, benchmarks, confusion matrix, PDF reports)." },
+          { file: "ws.py", desc: "WebSocket connection hub pushing real-time alert events to /ws/alerts." }
+        ],
+        connectsTo: "Served via Uvicorn on :8000; proxied by Vite (dev) or Nginx (Docker :5173/:8443)."
+      },
+      {
+        name: "backend/app/evaluation/", badge: "Research & QA",
+        role: "Dataset Validation & Thesis Benchmarking Engine",
+        contribution: "Validates CIC-IDS2017/CIC-DDoS2019 schemas without fabricating scores and benchmarks LLM+RAG against BiCNN+BiLSTM.",
+        files: [
+          { file: "dataset_manager.py", desc: "Recursively discovers CIC-DDoS2019 / CIC-IDS2017 CSVs, checks feature coverage, and reports schema readiness." },
+          { file: "benchmark.py", desc: "Runs balanced per-class pipeline evaluation and outputs comparison.json & llm_rag.json." }
+        ],
+        connectsTo: "Exposed via evaluation_routes.py to the /evaluation/* Research Console."
+      },
+      {
+        name: "frontend/src/", badge: "Phase 8 (UI)",
+        role: "React 18 SOC Dashboard, 3D Architecture Studio & Research Console",
+        contribution: "Delivers live threat telemetry, interactive RAG/LLM reasoning inspection, capture controls, 3D pipeline visualization, and academic evaluation charts.",
+        files: [
+          { file: "App.tsx", desc: "Main Live SOC Dashboard (/) + router for /workflow, /architecture, and /evaluation/*." },
+          { file: "hooks/useWebSocket.ts", desc: "Maintains live WebSocket subscription to /ws/alerts with auto-reconnect." },
+          { file: "lib/api.ts", desc: "Typed fetch wrapper for all backend REST, capture, replay, triage, and evaluation APIs." },
+          { file: "components/dashboard/*", desc: "CapturePanel, LiveAlertFeed, AlertCard, ReasoningPanel, TrafficChart, AttackTypeBreakdown, AttackCsvTable, NetworkRadar, ModelComparisonView." },
+          { file: "pages/WorkflowPage.tsx & workflow/WorkflowScene.tsx", desc: "Interactive 3D/visual detection stage explorer powered by Three.js (@react-three/fiber)." },
+          { file: "pages/EvaluationPage.tsx", desc: "Research Mode console for model metrics, Dataset Lab, agent availability, and ReportLab PDF downloads." }
+        ],
+        connectsTo: "Talks to FastAPI :8000 via Vite proxy (dev) or Nginx proxy (Docker)."
+      },
+      {
+        name: "cloud_lab/", badge: "Phase 1 (Demo)",
+        role: "Simulated Multi-Scenario SaaS Tenant Traffic Generator",
+        contribution: "Proves real-time end-to-end detection during presentations/vivas by pushing authentic CIC-IDS2017 attack or benign flows into POST /api/ingest/flow.",
+        files: [
+          { file: "app.py", desc: "Streamlit UI on :8501 offering DDoS flood, PortScan, Web Attack, Infiltration, and Normal customer traffic buttons." },
+          { file: ".streamlit/config.toml", desc: "Streamlit server/theme configuration." }
+        ],
+        connectsTo: "Reads backend/data/cic2017/*.csv and POSTs JSON rows to FastAPI."
+      },
+      {
+        name: "scripts/ & backend/scripts/", badge: "Utilities & CLI",
+        role: "Operational Bridges, One-Click Indexers & Training Wrappers",
+        contribution: "Connects external Java CICFlowMeter installations and automates vector-store building and supervised model training.",
+        files: [
+          { file: "scripts/live_monitor.py", desc: "Tails external Java CICFlowMeter CSV files or directories and POSTs new rows to /api/ingest/flow." },
+          { file: "scripts/build_vector_index.bat / .sh", desc: "Cross-platform shortcuts for running python -m app.rag.knowledge_base.build_index." },
+          { file: "backend/scripts/training/train_cic_model.py", desc: "Training entrypoint wrapper invoking app.ml.train.main()." },
+          { file: "backend/app/cli_detect.py", desc: "Standalone CLI to run a single CSV row through analyze_flow and print JSON." }
+        ],
+        connectsTo: "Operates directly against backend/app modules or backend HTTP API."
+      },
+      {
+        name: "backend/tests/ & docs/ & Root DevOps", badge: "Verification & Ops",
+        role: "Automated Test Suite, Documentation, Docker & TLS",
+        contribution: "Verifies all 50 unit/integration checks across capture, ML, RAG, replay, and security middleware, and packages the stack for Docker Compose.",
+        files: [
+          { file: "backend/tests/test_*.py", desc: "11 test modules covering capture API/engine/CSV, ML dataset/inference, RAG store, pipeline routing, replay, normalizer, and FastAPI security." },
+          { file: "docker-compose.yml & Dockerfiles", desc: "Orchestrates non-root backend, Nginx frontend (:5173/:8443), and PostgreSQL 16 with healthchecks." },
+          { file: "OPERATIONS.md & docs/", desc: "Production runbook, CIC-DDoS2019 migration guide, deployment guide, and upgrade audit." },
+          { file: "certs/", desc: "Local TLS server.crt / server.key mounted read-only into Nginx for HTTPS :8443." }
+        ],
+        connectsTo: "Validates and deploys the entire repository."
+      }
+    ];
+
+    const TECH_STACK = [
+      { group: "1. Packet Capture & Ingestion", items: ["Npcap (WinPcap compat)", "Scapy 2.6+", "Custom 78-Feature CIC Exporter", "Java CICFlowMeter Bridge", "Watchdog / Dir Watcher", "Pandas & NumPy"] },
+      { group: "2. Machine Learning & Evaluation", items: ["scikit-learn 1.5+", "RandomForest / ExtraTrees", "LogisticRegression & Dummy Baseline", "Reservoir Sampling", "Joblib Registry", "HMAC-SHA256 Signing"] },
+      { group: "3. RAG & LLM Reasoning", items: ["Feature-to-Text Templating", "TF-IDF Vectorizer", "BAAI/bge-small-en-v1.5 (SBERT)", "Cosine Similarity Store", "Ollama (llama3.1:8b-instruct)", "Anthropic Claude + Pydantic JSON"] },
+      { group: "4. Backend API & Persistence", items: ["FastAPI 0.115+", "Uvicorn ASGI + WebSockets", "SQLAlchemy 2.0", "SQLite (Dev) / PostgreSQL 16", "Token-Bucket Rate Limiter", "ReportLab PDF Export"] },
+      { group: "5. Frontend & Visualization", items: ["React 18 + TypeScript 5.6", "Vite 6 + Tailwind CSS v4", "Recharts", "Three.js (@react-three/fiber)", "Motion Animations", "Streamlit Cloud Lab (:8501)"] },
+      { group: "6. Containers & Security", items: ["Docker & Docker Compose v2", "Nginx 1.27 Reverse Proxy", "TLS 1.2/1.3 (:8443)", "Non-root Container User", "API Key & Security Headers", "Pytest (50 Tests)"] }
+    ];
+
+    let currentTab = "flow";
+    let activePhaseIdx = 0;
+    let isPlaying = true;
+    let speed = 1;
+    let scenarioKey = "ml_attack";
+    let sourceKey = "npcap";
+    let phaseFilter = "all";
+    let selectedFolderIdx = 0;
+    let deployMode = "docker";
+    let animProgress = 0;
+    let lastTimestamp = null;
+
+    document.getElementById("themeToggle").addEventListener("click", (e) => {
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      html.setAttribute("data-theme", next);
+      e.target.textContent = next === "dark" ? "Theme: Dark" : "Theme: Light";
+    });
+
+    function applyTabStyles() {
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === currentTab;
+        btn.className = active ? "tab-btn btn tint-primary" : "tab-btn btn";
+      });
+      document.querySelectorAll(".tab-panel").forEach((panel) => {
+        panel.classList.toggle("hidden", panel.id !== "tab-" + currentTab);
+      });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentTab = btn.dataset.tab;
+        applyTabStyles();
+      });
+    });
+
+    const NODE_W = 148;
+    const NODE_H = 74;
+
+    function buildSvgEdges() {
+      const svgEdges = document.getElementById("svgEdges");
+      svgEdges.innerHTML = "";
+      for (let i = 0; i < PHASES.length - 1; i++) {
+        const a = PHASES[i];
+        const b = PHASES[i + 1];
+        const isActiveEdge = i === activePhaseIdx;
+        const isDoneEdge = i < activePhaseIdx;
+
+        let d = "";
+        if (a.y === b.y) {
+          d = `M ${a.x + NODE_W / 2} ${a.y} L ${b.x - NODE_W / 2} ${b.y}`;
+        } else if (a.id === "p5" && b.id === "p6") {
+          d = `M ${a.x} ${a.y + NODE_H / 2} C ${a.x} ${a.y + 95}, ${b.x + NODE_W / 2 + 45} ${b.y}, ${b.x + NODE_W / 2} ${b.y}`;
+        } else {
+          d = `M ${a.x - NODE_W / 2} ${a.y} L ${b.x + NODE_W / 2} ${b.y}`;
+        }
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", isActiveEdge ? "var(--primary)" : isDoneEdge ? "var(--success)" : "var(--border)");
+        path.setAttribute("stroke-width", isActiveEdge ? "3" : "2");
+        path.setAttribute("marker-end", isActiveEdge ? "url(#arrow-primary)" : isDoneEdge ? "url(#arrow-success)" : "url(#arrow-muted)");
+        if (isActiveEdge) path.setAttribute("class", "flow-line-animated");
+        svgEdges.appendChild(path);
+      }
+
+      const shortcutActive = scenarioKey === "ml_attack" || scenarioKey === "prefilter";
+      const shortcut = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      shortcut.setAttribute("d", `M ${PHASES[3].x} ${PHASES[3].y + NODE_H / 2} L ${PHASES[5].x} ${PHASES[5].y - NODE_H / 2}`);
+      shortcut.setAttribute("fill", "none");
+      shortcut.setAttribute("stroke", shortcutActive ? "var(--accent)" : "var(--border)");
+      shortcut.setAttribute("stroke-width", shortcutActive ? "2.2" : "1.5");
+      shortcut.setAttribute("marker-end", shortcutActive ? "url(#arrow-accent)" : "url(#arrow-muted)");
+      if (shortcutActive) shortcut.setAttribute("class", "flow-line-animated");
+      else shortcut.setAttribute("stroke-dasharray", "4 4");
+      svgEdges.appendChild(shortcut);
+
+      const hint = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      hint.setAttribute("x", String(PHASES[3].x + 10));
+      hint.setAttribute("y", "174");
+      hint.setAttribute("fill", shortcutActive ? "var(--accent)" : "var(--muted-foreground)");
+      hint.setAttribute("font-size", "12");
+      hint.textContent = scenarioKey === "ml_attack" ? "ML Hit -> Verdict" : scenarioKey === "prefilter" ? "Prefilter -> Skip LLM" : "ML / Prefilter check";
+      svgEdges.appendChild(hint);
+    }
+
+    function buildSvgNodes() {
+      const svgNodes = document.getElementById("svgNodes");
+      svgNodes.innerHTML = "";
+      PHASES.forEach((p, idx) => {
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("transform", `translate(${p.x - NODE_W / 2}, ${p.y - NODE_H / 2})`);
+        g.style.cursor = "pointer";
+        g.addEventListener("click", () => {
+          activePhaseIdx = idx;
+          animProgress = 0;
+          renderWorkflowUI();
+        });
+
+        const isActive = idx === activePhaseIdx;
+        const isVisited = idx < activePhaseIdx;
+
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("width", String(NODE_W));
+        rect.setAttribute("height", String(NODE_H));
+        rect.setAttribute("rx", "10");
+        rect.setAttribute("fill", "var(--card)");
+        rect.setAttribute("stroke", isActive ? "var(--primary)" : isVisited ? "var(--success)" : "var(--border)");
+        rect.setAttribute("stroke-width", isActive ? "2.5" : "1.5");
+        g.appendChild(rect);
+
+        if (isActive) {
+          const glow = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          glow.setAttribute("x", "-4");
+          glow.setAttribute("y", "-4");
+          glow.setAttribute("width", String(NODE_W + 8));
+          glow.setAttribute("height", String(NODE_H + 8));
+          glow.setAttribute("rx", "13");
+          glow.setAttribute("fill", "none");
+          glow.setAttribute("stroke", "var(--primary)");
+          glow.setAttribute("stroke-width", "1.5");
+          glow.setAttribute("opacity", "0.45");
+          glow.setAttribute("class", "pulse-ring");
+          g.appendChild(glow);
+        }
+
+        const stepLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        stepLabel.setAttribute("x", "12");
+        stepLabel.setAttribute("y", "22");
+        stepLabel.setAttribute("fill", isActive ? "var(--primary)" : isVisited ? "var(--success)" : "var(--muted-foreground)");
+        stepLabel.setAttribute("font-size", "12");
+        stepLabel.setAttribute("font-weight", "600");
+        stepLabel.textContent = `Phase ${p.step}`;
+        g.appendChild(stepLabel);
+
+        const titleLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        titleLabel.setAttribute("x", "12");
+        titleLabel.setAttribute("y", "42");
+        titleLabel.setAttribute("fill", "var(--foreground)");
+        titleLabel.setAttribute("font-size", "12");
+        titleLabel.setAttribute("font-weight", "600");
+        titleLabel.textContent = p.short.replace(/^\d+\.\s*/, "");
+        g.appendChild(titleLabel);
+
+        const techHint = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        techHint.setAttribute("x", "12");
+        techHint.setAttribute("y", "60");
+        techHint.setAttribute("fill", p.id === "p6" ? "var(--primary)" : "var(--muted-foreground)");
+        techHint.setAttribute("font-size", "12");
+        techHint.textContent = p.id === "p6" ? PHASE6_SUB[scenarioKey] : p.tech[0].slice(0, 18);
+        g.appendChild(techHint);
+
+        svgNodes.appendChild(g);
+      });
+    }
+
+    function updateOrbPosition() {
+      const orb = document.getElementById("movingOrb");
+      const a = PHASES[activePhaseIdx];
+      const b = PHASES[(activePhaseIdx + 1) % PHASES.length];
+      let x = a.x;
+      let y = a.y;
+      if (activePhaseIdx < PHASES.length - 1) {
+        const t = animProgress;
+        if (a.id === "p5" && b.id === "p6") {
+          const p0 = { x: a.x, y: a.y + NODE_H / 2 };
+          const p1 = { x: a.x, y: a.y + 95 };
+          const p2 = { x: b.x + NODE_W / 2 + 45, y: b.y };
+          const p3 = { x: b.x + NODE_W / 2, y: b.y };
+          const u = 1 - t;
+          x = u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x;
+          y = u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y;
+        } else {
+          const startX = a.y === b.y && b.x > a.x ? a.x + NODE_W / 2 : a.x - NODE_W / 2;
+          const endX = a.y === b.y && b.x > a.x ? b.x - NODE_W / 2 : b.x + NODE_W / 2;
+          x = startX + (endX - startX) * t;
+          y = a.y + (b.y - a.y) * t;
+        }
+      }
+      orb.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+    }
+
+    function renderPhaseStepper() {
+      const el = document.getElementById("phaseStepper");
+      el.innerHTML = PHASES.map((p, i) => {
+        const cls = i === activePhaseIdx ? "btn tint-primary" : i < activePhaseIdx ? "btn tint-success" : "btn";
+        return `<button data-step="${i}" class="step-pill ${cls}">${p.short}</button>`;
+      }).join("");
+      el.querySelectorAll(".step-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activePhaseIdx = Number(btn.dataset.step);
+          animProgress = 0;
+          renderWorkflowUI();
+        });
+      });
+    }
+
+    function renderPhaseInspector() {
+      const p = PHASES[activePhaseIdx];
+      const sc = SCENARIOS[scenarioKey];
+      const badge = document.getElementById("activeBranchBadge");
+      badge.className = `pill ${sc.tint}`;
+      badge.textContent = `Branch: ${sc.label}`;
+
+      document.getElementById("phaseInspector").innerHTML = `
+        <div class="subcard" style="display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:12px; font-weight:600; color:var(--primary);">Phase ${p.step}: ${p.title}</div>
+          <p style="font-size:12px; line-height:1.5;">${p.description}</p>
+          <div style="padding-top:8px; border-top:1px solid var(--card-border); font-size:12px; color:var(--muted-foreground);">
+            <strong style="color:var(--foreground);">Source mode:</strong> ${SOURCE_NOTES[sourceKey]}
+          </div>
+        </div>
+
+        <div class="subcard" style="display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:12px; font-weight:600;">Techniques &amp; Modules Used</div>
+          <ul style="margin:0; padding-left:16px; font-size:12px; color:var(--muted-foreground); display:flex; flex-direction:column; gap:4px;">
+            ${p.techniques.map((t) => `<li>${t}</li>`).join("")}
+          </ul>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; padding-top:4px;">
+            ${p.modules.map((m) => `<code class="code-chip">${m}</code>`).join("")}
+          </div>
+        </div>
+
+        <div class="subcard" style="display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:12px; font-weight:600;">Data Transformation &amp; Decision</div>
+          <div style="font-size:12px;"><span style="color:var(--muted-foreground);">Input:</span> ${p.payloadIn}</div>
+          <div style="font-size:12px;"><span style="color:var(--muted-foreground);">Output:</span> ${p.payloadOut}</div>
+          <div class="${sc.tint}" style="margin-top:4px; padding:10px; border-radius:8px; border:1px solid; font-size:12px;">
+            <div style="font-weight:600; margin-bottom:2px;">${sc.label}</div>
+            <div style="color:var(--foreground);">${sc.note}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderWorkflowUI() {
+      buildSvgEdges();
+      buildSvgNodes();
+      updateOrbPosition();
+      renderPhaseStepper();
+      renderPhaseInspector();
+    }
+
+    function animationLoop(ts) {
+      if (lastTimestamp === null) lastTimestamp = ts;
+      const dt = (ts - lastTimestamp) / 1000;
+      lastTimestamp = ts;
+
+      if (isPlaying && currentTab === "flow") {
+        animProgress += dt * 0.65 * speed;
+        if (animProgress >= 1) {
+          animProgress = 0;
+          activePhaseIdx = (activePhaseIdx + 1) % PHASES.length;
+          renderWorkflowUI();
+        } else {
+          updateOrbPosition();
+        }
+      }
+      requestAnimationFrame(animationLoop);
+    }
+
+    document.getElementById("playPauseBtn").addEventListener("click", (e) => {
+      isPlaying = !isPlaying;
+      e.target.textContent = isPlaying ? "Pause" : "Play";
+    });
+    document.getElementById("stepBtn").addEventListener("click", () => {
+      activePhaseIdx = (activePhaseIdx + 1) % PHASES.length;
+      animProgress = 0;
+      renderWorkflowUI();
+    });
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      activePhaseIdx = 0;
+      animProgress = 0;
+      renderWorkflowUI();
+    });
+    document.getElementById("speedSelect").addEventListener("change", (e) => { speed = Number(e.target.value); });
+    document.getElementById("scenarioSelect").addEventListener("change", (e) => { scenarioKey = e.target.value; renderWorkflowUI(); });
+    document.getElementById("sourceSelect").addEventListener("change", (e) => { sourceKey = e.target.value; renderPhaseInspector(); });
+
+    function renderPhasesMatrix() {
+      document.querySelectorAll(".phase-filter").forEach((btn) => {
+        const active = btn.dataset.cat === phaseFilter;
+        btn.className = active ? "phase-filter btn tint-primary" : "phase-filter btn";
+      });
+
+      const all = [...PHASES, ...OFFLINE_PHASES].filter((p) => phaseFilter === "all" || p.category === phaseFilter);
+      document.getElementById("phasesGrid").innerHTML = all.map((p) => `
+        <article class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="controls-row">
+            <div>
+              <div style="font-size:12px; font-weight:600; color:var(--primary);">Phase ${p.step}</div>
+              <h3>${p.title}</h3>
+            </div>
+            <span class="pill" style="text-transform:uppercase;">${p.category}</span>
+          </div>
+          <p style="font-size:12px; color:var(--muted-foreground);">${p.description}</p>
+          <div>
+            <div style="font-size:12px; font-weight:600; margin-bottom:4px;">Techniques Implemented</div>
+            <ul style="margin:0; padding-left:16px; font-size:12px; color:var(--muted-foreground);">
+              ${p.techniques.map((t) => `<li>${t}</li>`).join("")}
+            </ul>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            ${p.tech.map((t) => `<span class="tag-chip tint-accent">${t}</span>`).join("")}
+          </div>
+          <div style="padding-top:8px; border-top:1px solid var(--card-border); display:flex; flex-wrap:wrap; gap:6px;">
+            ${p.modules.map((m) => `<code class="code-chip">${m}</code>`).join("")}
+          </div>
+        </article>
+      `).join("");
+    }
+
+    document.querySelectorAll(".phase-filter").forEach((btn) => {
+      btn.addEventListener("click", () => { phaseFilter = btn.dataset.cat; renderPhasesMatrix(); });
+    });
+
+    function renderFolders() {
+      const q = (document.getElementById("folderSearch").value || "").trim().toLowerCase();
+      const filtered = FOLDERS.map((f, idx) => ({ ...f, idx })).filter((f) => {
+        if (!q) return true;
+        return f.name.toLowerCase().includes(q) || f.role.toLowerCase().includes(q) || f.contribution.toLowerCase().includes(q) ||
+          f.files.some((fi) => fi.file.toLowerCase().includes(q) || fi.desc.toLowerCase().includes(q));
+      });
+
+      if (filtered.length > 0 && !filtered.some((f) => f.idx === selectedFolderIdx)) {
+        selectedFolderIdx = filtered[0].idx;
+      }
+
+      document.getElementById("folderList").innerHTML = filtered.length
+        ? filtered.map((f) => {
+            const active = f.idx === selectedFolderIdx;
+            return `
+              <button data-fidx="${f.idx}" class="folder-btn card" style="text-align:left; cursor:pointer; padding:12px; ${active ? "border-color:var(--primary); background:color-mix(in srgb, var(--primary) 12%, var(--card));" : ""}">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                  <code style="font-size:12px; font-weight:600; color:${active ? "var(--primary)" : "var(--foreground)"};">${f.name}</code>
+                  <span class="pill">${f.badge}</span>
+                </div>
+                <div style="font-size:12px; color:var(--muted-foreground); margin-top:4px;">${f.role}</div>
+              </button>
+            `;
+          }).join("")
+        : `<div class="card" style="font-size:12px; color:var(--muted-foreground);">No matching folders or files found.</div>`;
+
+      document.querySelectorAll(".folder-btn").forEach((btn) => {
+        btn.addEventListener("click", () => { selectedFolderIdx = Number(btn.dataset.fidx); renderFolders(); });
+      });
+
+      const current = FOLDERS[selectedFolderIdx];
+      document.getElementById("folderDetail").innerHTML = `
+        <div class="controls-row" style="padding-bottom:10px; border-bottom:1px solid var(--card-border);">
+          <div>
+            <code style="font-size:13px; font-weight:600; color:var(--primary);">${current.name}</code>
+            <h2 style="margin-top:3px;">${current.role}</h2>
+          </div>
+          <span class="pill tint-accent">${current.badge}</span>
+        </div>
+
+        <div class="subcard">
+          <div style="font-size:12px; font-weight:600; margin-bottom:4px;">Contribution to the Project</div>
+          <p style="font-size:12px; color:var(--muted-foreground);">${current.contribution}</p>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:12px; font-weight:600;">Files Inside &amp; How They Work</div>
+          ${current.files.map((fi) => `
+            <div class="subcard" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start;">
+              <code style="font-size:12px; font-weight:600; color:var(--primary); min-width:210px;">${fi.file}</code>
+              <span style="font-size:12px; color:var(--muted-foreground); flex:1 1 260px;">${fi.desc}</span>
+            </div>
+          `).join("")}
+        </div>
+
+        <div class="tint-success" style="padding:12px; border-radius:8px; border:1px solid; font-size:12px;">
+          <strong>Data Flow Integration:</strong>
+          <span style="color:var(--foreground); margin-left:4px;">${current.connectsTo}</span>
+        </div>
+      `;
+    }
+
+    document.getElementById("folderSearch").addEventListener("input", renderFolders);
+
+    function renderDeploymentMode() {
+      document.querySelectorAll(".mode-btn").forEach((btn) => {
+        const active = btn.dataset.mode === deployMode;
+        btn.className = active ? "mode-btn btn tint-primary" : "mode-btn btn";
+      });
+
+      const diagram = document.getElementById("deploymentDiagram");
+      if (deployMode === "docker") {
+        diagram.innerHTML = `
+          <svg viewBox="0 0 900 210" style="width:100%; min-width:700px; height:auto; display:block;">
+            <path d="M 185 105 L 255 105" stroke="var(--primary)" stroke-width="2.5" class="flow-line-animated" fill="none"/>
+            <path d="M 445 105 L 515 105" stroke="var(--primary)" stroke-width="2.5" class="flow-line-animated" fill="none"/>
+            <path d="M 705 75 L 760 55" stroke="var(--success)" stroke-width="2" class="flow-line-animated" fill="none"/>
+            <path d="M 705 135 L 760 155" stroke="var(--warning)" stroke-width="2" class="flow-line-animated" fill="none"/>
+            <rect x="15" y="65" width="170" height="80" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="30" y="95" fill="var(--foreground)" font-size="12" font-weight="600">User Browser</text>
+            <text x="30" y="116" fill="var(--muted-foreground)" font-size="12">HTTP :5173</text>
+            <text x="30" y="134" fill="var(--muted-foreground)" font-size="12">HTTPS :8443 (TLS)</text>
+            <rect x="255" y="65" width="190" height="80" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+            <text x="270" y="92" fill="var(--primary)" font-size="12" font-weight="600">frontend container</text>
+            <text x="270" y="113" fill="var(--foreground)" font-size="12">Nginx 1.27 + React Dist</text>
+            <text x="270" y="133" fill="var(--muted-foreground)" font-size="12">Proxies /api &amp; /ws</text>
+            <rect x="515" y="60" width="190" height="90" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+            <text x="530" y="88" fill="var(--primary)" font-size="12" font-weight="600">backend container</text>
+            <text x="530" y="109" fill="var(--foreground)" font-size="12">FastAPI + ML + RAG :8000</text>
+            <text x="530" y="129" fill="var(--muted-foreground)" font-size="12">Read-only FS + ./backend/data</text>
+            <rect x="755" y="18" width="132" height="72" rx="10" fill="var(--card)" stroke="var(--success)" stroke-width="1.5"/>
+            <text x="768" y="45" fill="var(--success)" font-size="12" font-weight="600">postgres :5432</text>
+            <text x="768" y="66" fill="var(--muted-foreground)" font-size="12">PostgreSQL 16</text>
+            <rect x="755" y="120" width="132" height="72" rx="10" fill="var(--card)" stroke="var(--warning)" stroke-width="1.5"/>
+            <text x="768" y="147" fill="var(--warning)" font-size="12" font-weight="600">Host Ollama</text>
+            <text x="768" y="168" fill="var(--muted-foreground)" font-size="12">host.docker.internal</text>
+          </svg>
+        `;
+      } else {
+        diagram.innerHTML = `
+          <svg viewBox="0 0 900 210" style="width:100%; min-width:700px; height:auto; display:block;">
+            <path d="M 190 105 L 255 105" stroke="var(--error)" stroke-width="2.5" class="flow-line-animated" fill="none"/>
+            <path d="M 455 105 L 520 105" stroke="var(--primary)" stroke-width="2.5" class="flow-line-animated" fill="none"/>
+            <path d="M 710 75 L 760 55" stroke="var(--success)" stroke-width="2" class="flow-line-animated" fill="none"/>
+            <path d="M 710 135 L 760 155" stroke="var(--warning)" stroke-width="2" class="flow-line-animated" fill="none"/>
+            <rect x="15" y="60" width="175" height="90" rx="10" fill="var(--card)" stroke="var(--error)" stroke-width="1.8"/>
+            <text x="28" y="88" fill="var(--error)" font-size="12" font-weight="600">Windows NIC + Npcap</text>
+            <text x="28" y="109" fill="var(--foreground)" font-size="12">Live Scapy Sniffer</text>
+            <text x="28" y="129" fill="var(--muted-foreground)" font-size="12">Or Cloud Lab :8501</text>
+            <rect x="255" y="60" width="200" height="90" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+            <text x="270" y="88" fill="var(--primary)" font-size="12" font-weight="600">FastAPI Uvicorn :8000</text>
+            <text x="270" y="109" fill="var(--foreground)" font-size="12">CICExporter + ML + RAG</text>
+            <text x="270" y="129" fill="var(--muted-foreground)" font-size="12">SQLite alerts.db + CSVs</text>
+            <rect x="520" y="60" width="190" height="90" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+            <text x="535" y="88" fill="var(--primary)" font-size="12" font-weight="600">Vite Dev Server :5173</text>
+            <text x="535" y="109" fill="var(--foreground)" font-size="12">React + Three.js + WS</text>
+            <text x="535" y="129" fill="var(--muted-foreground)" font-size="12">Proxies /api &amp; /ws</text>
+            <rect x="760" y="18" width="128" height="72" rx="10" fill="var(--card)" stroke="var(--success)" stroke-width="1.5"/>
+            <text x="772" y="45" fill="var(--success)" font-size="12" font-weight="600">CSV Logs</text>
+            <text x="772" y="66" fill="var(--muted-foreground)" font-size="12">attacks.csv</text>
+            <rect x="760" y="120" width="128" height="72" rx="10" fill="var(--card)" stroke="var(--warning)" stroke-width="1.5"/>
+            <text x="772" y="147" fill="var(--warning)" font-size="12" font-weight="600">Local Ollama</text>
+            <text x="772" y="168" fill="var(--muted-foreground)" font-size="12">127.0.0.1:11434</text>
+          </svg>
+        `;
+      }
+    }
+
+    document.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => { deployMode = btn.dataset.mode; renderDeploymentMode(); });
+    });
+
+    function renderTechStack() {
+      document.getElementById("techStackGrid").innerHTML = TECH_STACK.map((g) => `
+        <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <h3 style="color:var(--primary);">${g.group}</h3>
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            ${g.items.map((item) => `<span class="tag-chip">${item}</span>`).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    applyTabStyles();
+    renderWorkflowUI();
+    renderPhasesMatrix();
+    renderFolders();
+    renderDeploymentMode();
+    renderTechStack();
+    requestAnimationFrame(animationLoop);
+  </script>
+</body>
+</html>

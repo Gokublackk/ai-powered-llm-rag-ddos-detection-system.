@@ -4,17 +4,19 @@ import type { Alert } from "../types/alert";
 
 export function useAlertSocket() {
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [total, setTotal] = useState(0);
   const [connected, setConnected] = useState(false);
   const [series, setSeries] = useState<{ t: number; packets: number; attacks: number }[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const attackCount = useRef(0);
 
   useEffect(() => {
-    void getAlerts(80)
-      .then(({ items }) => {
+    void getAlerts(200)
+      .then(({ total: alertTotal, items }) => {
+        setTotal(alertTotal);
         setAlerts((current) => {
           const knownIds = new Set(current.map((alert) => alert.id).filter((id) => id !== null));
-          return [...current, ...items.filter((alert) => alert.id !== null && !knownIds.has(alert.id))].slice(0, 80);
+          return [...current, ...items.filter((alert) => alert.id !== null && !knownIds.has(alert.id))].slice(0, 200);
         });
       })
       .catch(() => setHistoryError("Could not load persisted alert history."));
@@ -43,7 +45,7 @@ export function useAlertSocket() {
         }
         if (payload.type !== "alert" || !payload.alert) return;
         const alert = payload.alert;
-        setAlerts((prev) => [alert, ...prev].slice(0, 80));
+        setAlerts((prev) => [alert, ...prev].slice(0, 200));
         if (alert.verdict === "ATTACK") attackCount.current += 1;
         setSeries((prev) => {
           const next = [
@@ -67,5 +69,5 @@ export function useAlertSocket() {
     };
   }, []);
 
-  return { alerts, connected, series, historyError };
+  return { alerts, connected, series, historyError, total };
 }

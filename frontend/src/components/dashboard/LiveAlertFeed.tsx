@@ -22,7 +22,10 @@ export default function LiveAlertFeed({
     { value: "SUSPICIOUS", label: "Suspicious" },
   ] as const;
 
-  const sortedAlerts = [...alerts].sort((left, right) => Number(right.id ?? 0) - Number(left.id ?? 0));
+  const filteredAlerts = activeFilter === "all"
+    ? alerts
+    : alerts.filter((alert) => alert.verdict === activeFilter);
+  const sortedAlerts = [...filteredAlerts].sort((left, right) => Number(right.id ?? 0) - Number(left.id ?? 0));
 
   return (
     <section className="flex h-full min-h-[28rem] flex-col rounded-2xl border border-white/5 bg-ink-900/70 p-4">

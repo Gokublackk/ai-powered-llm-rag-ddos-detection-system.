@@ -39,17 +39,20 @@ import {
   runEvaluation,
   preprocessCicDdos2019,
   validateCicDdos2019,
+  getBenchmark,
   type Experiment,
 } from "../lib/api";
+import type { Comparison } from "../types/alert";
+import ModelComparisonView from "../components/dashboard/ModelComparisonView";
 
 const navItems = [
-  { path: "/evaluation", label: "Research Overview", icon: LayoutDashboard },
-  { path: "/evaluation/model", label: "Model Evaluation", icon: BarChart3 },
-  { path: "/evaluation/dataset-lab", label: "Dataset Laboratory", icon: TableProperties },
-  { path: "/evaluation/agent", label: "Agent & RAG Evaluation", icon: Activity },
-  { path: "/evaluation/flows", label: "Live Flow Analytics", icon: Gauge },
-  { path: "/evaluation/experiments", label: "Experiment History", icon: History },
-  { path: "/evaluation/reports", label: "Research Reports", icon: Download },
+  { path: "/research", label: "Research Overview", icon: LayoutDashboard },
+  { path: "/research/model-evaluation", label: "Model Evaluation", icon: BarChart3 },
+  { path: "/research/datasets", label: "Dataset Laboratory", icon: TableProperties },
+  { path: "/research/agent-rag", label: "Agent & RAG Evaluation", icon: Activity },
+  { path: "/research/live-flows", label: "Live Flow Analytics", icon: Gauge },
+  { path: "/research/experiments", label: "Experiment History", icon: History },
+  { path: "/research/reports", label: "Research Reports", icon: Download },
 ];
 
 function MetricCard({ label, value, detail }: { label: string; value: string; detail: string }) {
@@ -72,15 +75,33 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
   );
 }
 
+function formatMetric(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? `${(value * 100).toFixed(2)}%`
+    : "N/A";
+}
+
 export default function EvaluationPage() {
   const location = useLocation();
+  const [navigationExpanded, setNavigationExpanded] = useState(true);
+  const routeAliases: Record<string, string> = {
+    "/research/model": "/research/model-evaluation",
+    "/research/dataset-lab": "/research/datasets",
+    "/research/agent": "/research/agent-rag",
+    "/research/flows": "/research/live-flows",
+    "/research/lab": "/research/model-evaluation",
+    "/research/research": "/research/model-evaluation",
+    "/research/rag": "/research/agent-rag",
+  };
+  const currentPath = routeAliases[location.pathname] ?? location.pathname;
   const section = navItems.find((item) =>
-    item.path === "/evaluation"
-      ? location.pathname === "/evaluation"
-      : location.pathname.startsWith(item.path),
+    item.path === "/research"
+      ? currentPath === "/research"
+      : currentPath.startsWith(item.path),
   ) ?? navItems[0];
   const [overview, setOverview] = useState<Record<string, any> | null>(null);
   const [model, setModel] = useState<Record<string, any> | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
   const [matrix, setMatrix] = useState<Record<string, any> | null>(null);
   const [agent, setAgent] = useState<Record<string, any> | null>(null);
   const [rag, setRag] = useState<Record<string, any> | null>(null);
@@ -103,6 +124,7 @@ export default function EvaluationPage() {
   useEffect(() => {
     Promise.allSettled([
       getEvaluationOverview(),
+      getBenchmark(),
       getEvaluationModel(),
       getEvaluationConfusionMatrix(),
       getEvaluationAgent(),
@@ -113,12 +135,31 @@ export default function EvaluationPage() {
       getEvaluationReports(),
       getCicDdos2019Dataset(),
     ]).then((results) => {
-      results.forEach((result, index) => {
+      const endpointNames = [
+        "evaluation overview",
+        "model comparison",
+        "model metrics",
+        "confusion matrix",
+        "agent evaluation",
+        "RAG evaluation",
+        "live flow metrics",
+        "dataset registry",
+        "experiment history",
+        "research reports",
+        "dataset inspection",
+      ];
+      const unavailable = results.flatMap((result, index) => result.status === "rejected" ? [endpointNames[index]] : []);
+      if (unavailable.length) setError(`Some research data is unavailable: ${unavailable.join(", ")}.`);
+      const comparisonResult = results[1];
+      if (comparisonResult.status === "fulfilled") setComparison(comparisonResult.value);
+      const remainingResults = results.filter((_, index) => index !== 1);
+      const setters = [setOverview, setModel, setMatrix, setAgent, setRag, setFlows, setDatasets,
+        (payload: any) => setExperiments(payload.items),
+        (payload: any) => setReports(payload.items),
+        setDatasetInspection];
+      remainingResults.forEach((result, index) => {
         if (result.status !== "fulfilled") return;
-        [setOverview, setModel, setMatrix, setAgent, setRag, setFlows, setDatasets,
-          (payload: any) => setExperiments(payload.items),
-          (payload: any) => setReports(payload.items),
-          setDatasetInspection][index](result.value);
+        setters[index](result.value);
       });
     });
   }, []);
@@ -130,12 +171,16 @@ export default function EvaluationPage() {
   const chartData = useMemo(() => {
     if (!model?.status || model.status === "unavailable") return [];
     const metrics = model.metrics ?? {};
-    return [
-      { name: "Accuracy", value: (metrics.accuracy ?? 0) * 100 },
-      { name: "Precision", value: (metrics.precision ?? 0) * 100 },
-      { name: "Recall", value: (metrics.recall ?? 0) * 100 },
-      { name: "F1", value: (metrics.f1 ?? 0) * 100 },
-    ];
+    const availableMetrics: Record<string, unknown> = {
+      Accuracy: metrics.accuracy,
+      Precision: metrics.precision,
+      Recall: metrics.recall,
+      F1: metrics.f1,
+      "ROC AUC": metrics.roc_auc,
+    };
+    return Object.entries(availableMetrics)
+      .filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]))
+      .map(([name, value]) => ({ name, value: value * 100 }));
   }, [model]);
 
   async function onRun() {
@@ -180,37 +225,47 @@ export default function EvaluationPage() {
   const modelMetrics = model?.metrics;
   const matrixLabels = matrix?.labels ?? [];
   const matrixValues = matrix?.matrix ?? [];
+  const availableDatasets = datasets?.items?.filter((item: any) => item.available).length ?? null;
+  const latestExperiment = experiments[0] ?? null;
 
   return (
     <main className="eval-shell">
       <aside className="eval-sidebar">
-        <Link to="/" className="eval-brand">
+        <Link to="/overview" className="eval-brand">
           <span><ShieldCheck size={20} /></span>
           <div><strong>Sentinel</strong><small>RESEARCH CONSOLE</small></div>
         </Link>
         <div className="eval-mode-switcher" aria-label="Application mode">
-          <Link to="/" className="eval-mode-button">
+          <Link to="/overview" className="eval-mode-button">
             <ShieldCheck size={17} />
             <span><strong>Production Mode</strong><small>Live Security Operations</small></span>
           </Link>
-          <Link to="/evaluation" className="eval-mode-button is-active">
+          <Link to="/research" className="eval-mode-button is-active">
             <FlaskConical size={17} />
             <span><strong>Research Mode</strong><small>AI Model & Dataset Laboratory</small></span>
           </Link>
         </div>
-        <nav aria-label="Evaluation navigation">
-          <p>MODEL RESEARCH</p>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section.path === item.path;
-            return (
-              <Link key={item.path} to={item.path} className={active ? "active" : ""}>
-                <Icon size={17} /><span>{item.label}</span>
-              </Link>
-            );
-          })}
+        <nav aria-label="Research navigation">
+          <button
+            type="button"
+            className="eval-nav-toggle"
+            aria-label="Toggle research navigation"
+            aria-expanded={navigationExpanded}
+            onClick={() => setNavigationExpanded((expanded) => !expanded)}
+          >
+            MODEL RESEARCH
+          </button>
+          {navigationExpanded && navItems.map((item) => {
+              const Icon = item.icon;
+              const active = section.path === item.path;
+              return (
+                <Link key={item.path} to={item.path} className={active ? "active" : ""}>
+                  <Icon size={17} /><span>{item.label}</span>
+                </Link>
+              );
+            })}
         </nav>
-        <Link to="/" className="eval-back">← Production dashboard</Link>
+        <Link to="/overview" className="eval-back">← Production dashboard</Link>
       </aside>
 
       <div className="eval-content">
@@ -222,20 +277,28 @@ export default function EvaluationPage() {
         <motion.div className="eval-body" key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
           {error && <div className="eval-error">{error}</div>}
 
-          {(location.pathname === "/evaluation" || location.pathname === "/evaluation/") && (
+          {(currentPath === "/research" || currentPath === "/research/") && (
             <>
               <div className="eval-heading"><div><p>MODEL RESEARCH / OVERVIEW</p><h1>Evaluation intelligence</h1></div></div>
+              <div className="eval-metrics-grid">
+                <MetricCard label="Available datasets" value={availableDatasets === null ? "N/A" : String(availableDatasets)} detail="Registered datasets reported available" />
+                <MetricCard label="Registered model" value={overview?.model?.name ?? "N/A"} detail={overview?.model?.available ? "Active registry entry" : "No registered model"} />
+                <MetricCard label="Latest experiment" value={latestExperiment?.experiment_id ?? "N/A"} detail={latestExperiment ? `${latestExperiment.dataset} · ${latestExperiment.status}` : "No saved experiment"} />
+                <MetricCard label="Training status" value="N/A" detail="No training-status endpoint is available" />
+                <MetricCard label="RAG index" value={rag?.index_size == null ? "N/A" : String(rag.index_size)} detail={rag?.status === "available" ? "Indexed items" : "Index unavailable"} />
+                <MetricCard label="Research activity" value={`${overview?.experiments ?? 0} experiments`} detail={`${overview?.reports ?? 0} saved reports`} />
+              </div>
               {model?.status === "available" ? (
                 <>
                   <div className="eval-metrics-grid">
-                    <MetricCard label="Accuracy" value={`${((modelMetrics?.accuracy ?? 0) * 100).toFixed(2)}%`} detail="Held-out test split" />
-                    <MetricCard label="Precision" value={`${((modelMetrics?.precision ?? 0) * 100).toFixed(2)}%`} detail="Macro average" />
-                    <MetricCard label="Recall" value={`${((modelMetrics?.recall ?? 0) * 100).toFixed(2)}%`} detail="Macro average" />
-                    <MetricCard label="F1-score" value={`${((modelMetrics?.f1 ?? 0) * 100).toFixed(2)}%`} detail="Macro average" />
+                    <MetricCard label="Accuracy" value={formatMetric(modelMetrics?.accuracy)} detail="Held-out test split" />
+                    <MetricCard label="Precision" value={formatMetric(modelMetrics?.precision)} detail="Macro average" />
+                    <MetricCard label="Recall" value={formatMetric(modelMetrics?.recall)} detail="Macro average" />
+                    <MetricCard label="F1-score" value={formatMetric(modelMetrics?.f1)} detail="Macro average" />
                   </div>
                   <section className="eval-panel"><div className="eval-panel-head"><div><p>PERFORMANCE COMPARISON</p><h2>Registered model metrics</h2></div></div>
                     <div className="eval-chart"><ResponsiveContainer width="100%" height={260}>
-                      <BarChart data={chartData}><CartesianGrid stroke="rgba(148,163,184,.08)" vertical={false} /><XAxis dataKey="name" stroke="#64748b" /><YAxis domain={[0, 100]} stroke="#64748b" /><Tooltip /><Bar dataKey="value" radius={[6, 6, 0, 0]}>{chartData.map((_, i) => <Cell key={i} fill={["#7c5cfc", "#06b6d4", "#10b981", "#3b82f6"][i]} />)}</Bar></BarChart>
+                      <BarChart data={chartData}><CartesianGrid stroke="rgba(148,163,184,.08)" vertical={false} /><XAxis dataKey="name" stroke="#64748b" /><YAxis domain={[0, 100]} stroke="#64748b" /><Tooltip /><Bar dataKey="value" radius={[6, 6, 0, 0]}>{chartData.map((_, i) => <Cell key={i} fill={["#7c5cfc", "#06b6d4", "#10b981", "#3b82f6", "#f59e0b"][i]} />)}</Bar></BarChart>
                     </ResponsiveContainer></div>
                   </section>
                 </>
@@ -244,7 +307,7 @@ export default function EvaluationPage() {
             </>
           )}
 
-          {location.pathname === "/evaluation/dataset-lab" && (
+          {currentPath === "/research/datasets" && (
             <>
               <div className="eval-heading"><div><p>CIC-DDoS2019 / DATASET LABORATORY</p><h1>Dataset inventory</h1></div></div>
               <section className="eval-panel">
@@ -255,11 +318,15 @@ export default function EvaluationPage() {
                   </span>
                 </div>
                 <div className="eval-kv">
-                  <span>Configured directory</span><strong>{datasetInspection?.configured_directory ?? "Unavailable"}</strong>
+                <span>Dataset version</span><strong>Unavailable — no version is registered by the dataset API</strong>
+                <span>Dataset source</span><strong>{datasetInspection?.configured_directory ?? "Unavailable"}</strong>
                   <span>Detected CSV files</span><strong>{datasetInspection?.files?.length ?? 0}</strong>
                   <span>Inspected records</span><strong>{datasetInspection?.record_count ?? 0}</strong>
-                  <span>Canonical feature count</span><strong>{datasetInspection?.feature_schema?.canonical_feature_count ?? 78}</strong>
-                  <span>Mapping version</span><strong>{datasetInspection?.feature_schema?.mapping_version ?? "CIC-compatible-v1"}</strong>
+                <span>Canonical feature count</span><strong>{datasetInspection?.feature_schema?.canonical_feature_count ?? "Unavailable"}</strong>
+                <span>Detected feature count</span><strong>{datasetInspection?.feature_schema?.detected_feature_count ?? "Unavailable"}</strong>
+                <span>Missing canonical features</span><strong>{datasetInspection?.missing_features?.length ?? "Unavailable"}</strong>
+                <span>Columns with missing values</span><strong>{datasetInspection?.missing_values ? Object.keys(datasetInspection.missing_values).length : "Unavailable"}</strong>
+                <span>Mapping version</span><strong>{datasetInspection?.feature_schema?.mapping_version ?? "Unavailable"}</strong>
                 </div>
                 <div className="eval-dataset-actions">
                   <button className="eval-primary" onClick={() => void onDatasetAction("validate")}><Gauge size={15} />Validate dataset</button>
@@ -267,6 +334,9 @@ export default function EvaluationPage() {
                   <button className="eval-primary" onClick={() => void getCicDdos2019Dataset().then(setDatasetInspection).catch(() => setError("Could not inspect dataset."))}><Activity size={15} />Inspect dataset</button>
                 </div>
               </section>
+              {datasetInspection?.class_distribution && (
+                <div className="eval-notice"><strong>Observed class distribution</strong>{Object.entries(datasetInspection.class_distribution).map(([label, count]) => <p key={label}>{label}: {String(count)}</p>)}</div>
+              )}
               {datasetInspection?.validation?.errors?.length ? (
                 <div className="eval-notice"><strong>Validation findings</strong>{datasetInspection.validation.errors.map((item: string) => <p key={item}>{item}</p>)}</div>
               ) : datasetInspection ? (
@@ -275,7 +345,7 @@ export default function EvaluationPage() {
             </>
           )}
 
-          {location.pathname === "/evaluation/model" && (
+          {currentPath === "/research/model-evaluation" && (
             <>
               <div className="eval-heading"><div><p>CLASSIFICATION PERFORMANCE</p><h1>Model evaluation</h1></div></div>
               {model?.status === "available" ? (
@@ -299,20 +369,45 @@ export default function EvaluationPage() {
                       </div>
                     ) : <EmptyState title="Confusion matrix unavailable" detail="The registered model artifact does not contain matrix values." />}
                   </section>
+                  {matrix?.per_class && (
+                    <section className="eval-panel">
+                      <div className="eval-panel-head"><div><p>PER-CLASS PERFORMANCE</p><h2>Class-level metrics</h2></div></div>
+                      <div className="eval-table-wrap"><table className="eval-table"><thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead><tbody>
+                        {Object.entries(matrix.per_class).map(([label, values]: [string, any]) => (
+                          <tr key={label}><td>{label}</td><td>{formatMetric(values.precision)}</td><td>{formatMetric(values.recall)}</td><td>{formatMetric(values.f1)}</td><td>{typeof values.support === "number" ? values.support : "N/A"}</td></tr>
+                        ))}
+                      </tbody></table></div>
+                    </section>
+                  )}
+                  <ModelComparisonView data={comparison} />
+                  <section className="eval-panel eval-runner">
+                    <div><p>CONTROLLED BENCHMARK</p><h2>Run a recorded-dataset evaluation</h2></div>
+                    <div><p>DATASET</p><select value={datasetId} onChange={(event) => setDatasetId(event.target.value)}>{datasets?.items?.map((item: any) => <option key={item.id} value={item.id} disabled={!item.available}>{item.id}{item.available ? "" : " — unavailable"}</option>)}</select></div>
+                    <div><p>SAMPLES PER CLASS</p><input type="number" min={1} max={100} value={perClass} onChange={(event) => setPerClass(Number(event.target.value))} /></div>
+                    <button className="eval-primary" onClick={() => void onRun()} disabled={running || !datasets?.items?.find((item: any) => item.id === datasetId)?.available}><Play size={16} />{running ? "Running evaluation…" : "Run evaluation"}</button>
+                  </section>
                 </>
               ) : <EmptyState title="No model evaluation" detail={model?.reason ?? "Train or register a model to view metrics."} />}
             </>
           )}
 
-          {(location.pathname === "/evaluation/agent" || location.pathname === "/evaluation/flows" || location.pathname === "/evaluation/research") && (
+          {(currentPath === "/research/agent-rag" || currentPath === "/research/live-flows") && (
             <>
-              {location.pathname === "/evaluation/agent" && (
+              {currentPath === "/research/agent-rag" && (
                 <>
-                  <div className="eval-heading"><div><p>LLM OBSERVABILITY</p><h1>Agent performance</h1></div></div>
-                  <EmptyState title={agent?.reason ? "LLM reference evaluation unavailable" : "No agent evaluation"} detail={agent?.reason ?? "Configure curated test cases to calculate agent metrics."} />
+                  <div className="eval-heading"><div><p>LLM / RAG OBSERVABILITY</p><h1>Agent &amp; RAG evaluation</h1></div></div>
+                  <div className="eval-metrics-grid">
+                    <MetricCard label="Indexed items" value={String(rag?.index_size ?? 0)} detail={rag?.status === "available" ? "Current vector index count" : "Index unavailable"} />
+                    <MetricCard label="Retrieval relevance" value="N/A" detail="Requires labeled reference cases" />
+                    <MetricCard label="Retrieval latency" value="N/A" detail="No latency telemetry is persisted" />
+                    <MetricCard label="LLM execution metrics" value="N/A" detail="No invocation statistics are persisted" />
+                  </div>
+                  {rag?.datasets?.length ? <div className="eval-notice"><strong>Indexed dataset sources</strong>{rag.datasets.map((item: string) => <p key={item}>{item}</p>)}</div> : null}
+                  <EmptyState title="Agent evaluation unavailable" detail={agent?.reason ?? "Curated LLM test cases and reference answers are not configured."} />
+                  {rag?.reason && <div className="eval-notice"><strong>RAG evaluation limitations</strong><p>{rag.reason}</p></div>}
                 </>
               )}
-              {location.pathname === "/evaluation/flows" && (
+              {currentPath === "/research/live-flows" && (
                 <>
                   <div className="eval-heading"><div><p>LIVE PIPELINE TELEMETRY</p><h1>Flow analytics</h1></div></div>
                   <div className="eval-metrics-grid">
@@ -329,32 +424,21 @@ export default function EvaluationPage() {
                   <div className="eval-notice"><strong>Latency telemetry</strong><p>{flows?.latency?.reason}</p></div>
                 </>
               )}
-              {location.pathname === "/evaluation/research" && (
-                <>
-                  <div className="eval-heading"><div><p>CONTROLLED BENCHMARK LAB</p><h1>Research mode</h1></div></div>
-                  <section className="eval-panel eval-runner">
-                    <div><p>DATASET</p><select value={datasetId} onChange={(event) => setDatasetId(event.target.value)}>{datasets?.items?.map((item: any) => <option key={item.id} value={item.id} disabled={!item.available}>{item.id}{item.available ? "" : " — unavailable"}</option>)}</select></div>
-                    <div><p>SAMPLES PER CLASS</p><input type="number" min={1} max={100} value={perClass} onChange={(event) => setPerClass(Number(event.target.value))} /></div>
-                    <button className="eval-primary" onClick={() => void onRun()} disabled={running || !datasets?.items?.find((item: any) => item.id === datasetId)?.available}><Play size={16} />{running ? "Running evaluation…" : "Run benchmark"}</button>
-                  </section>
-                  <div className="eval-notice"><strong>Isolation notice</strong><p>Experiments use recorded benchmark files. They do not generate live traffic or attack external infrastructure.</p></div>
-                </>
-              )}
             </>
           )}
 
-          {(location.pathname === "/evaluation/experiments" || location.pathname === "/evaluation/reports") && (
+          {(currentPath === "/research/experiments" || currentPath === "/research/reports") && (
             <>
-              {location.pathname === "/evaluation/experiments" && (
+              {currentPath === "/research/experiments" && (
                 <>
                   <div className="eval-heading"><div><p>EXPERIMENT CONTROL</p><h1>Experiment history</h1></div></div>
                   <input className="eval-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search experiments…" />
                   <section className="eval-table-wrap">
-                    {experiments.length ? <table className="eval-table"><thead><tr><th>Experiment</th><th>Dataset</th><th>Accuracy</th><th>F1</th><th>Status</th><th>Report</th></tr></thead><tbody>{experiments.map((item) => <tr key={item.experiment_id}><td><strong>{item.experiment_id}</strong><small>{item.model_name}</small></td><td>{item.dataset}</td><td>{typeof item.metrics.accuracy === "number" ? `${(item.metrics.accuracy * 100).toFixed(2)}%` : "—"}</td><td>{typeof item.metrics.f1 === "number" ? `${(item.metrics.f1 * 100).toFixed(2)}%` : "—"}</td><td><span className="eval-status">{item.status}</span></td><td><button onClick={() => void onReport(item.experiment_id, "pdf")}><Download size={14} /> PDF</button></td></tr>)}</tbody></table> : <EmptyState title="No saved experiments" detail="Run a benchmark in Research Mode to create the first experiment." />}
+                    {experiments.length ? <table className="eval-table"><thead><tr><th>Experiment ID</th><th>Model</th><th>Dataset</th><th>Evaluation date</th><th>Accuracy</th><th>F1</th><th>Configuration</th><th>Status</th><th>Report</th></tr></thead><tbody>{experiments.map((item) => <tr key={item.experiment_id}><td><strong>{item.experiment_id}</strong></td><td>{item.model_name}</td><td>{item.dataset}</td><td>{new Date(item.created_at).toLocaleString()}</td><td>{typeof item.metrics.accuracy === "number" ? `${(item.metrics.accuracy * 100).toFixed(2)}%` : "—"}</td><td>{typeof item.metrics.f1 === "number" ? `${(item.metrics.f1 * 100).toFixed(2)}%` : "—"}</td><td><details><summary>View</summary><pre>{JSON.stringify(item.config, null, 2)}</pre></details></td><td><span className="eval-status">{item.status}</span></td><td><button onClick={() => void onReport(item.experiment_id, "pdf")}><Download size={14} /> PDF</button></td></tr>)}</tbody></table> : <EmptyState title="No saved experiments" detail="Run a benchmark in Research Mode to create the first experiment." />}
                   </section>
                 </>
               )}
-              {location.pathname === "/evaluation/reports" && (
+              {currentPath === "/research/reports" && (
                 <>
                   <div className="eval-heading"><div><p>REPORT VAULT</p><h1>Evaluation reports</h1></div></div>
                   <section className="eval-table-wrap">
@@ -365,9 +449,6 @@ export default function EvaluationPage() {
             </>
           )}
 
-          {location.pathname === "/evaluation/rag" && (
-            <><div className="eval-heading"><div><p>RETRIEVAL OBSERVABILITY</p><h1>RAG evaluation</h1></div></div><EmptyState title="RAG metrics require labeled references" detail={`${rag?.index_size ?? 0} chunks are indexed. Relevance, faithfulness, and groundedness remain unavailable until reference cases exist.`} /></>
-          )}
         </motion.div>
       </div>
     </main>

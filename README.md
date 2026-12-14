@@ -31,6 +31,8 @@ An end-to-end **Hybrid Network Intrusion & DDoS Detection Platform** combining *
 
 ## System Flowcharts & Architecture
 
+> **Interactive Offline Explorer:** Open [`docs/project_architecture_workflow.html`](./docs/project_architecture_workflow.html) in any browser for an animated phase-by-phase workflow simulator, technology matrix, folder contribution explorer, and Docker/native topology viewer.
+
 ### 1. End-to-End Architecture Flowchart
 
 ```mermaid
@@ -138,7 +140,7 @@ flowchart LR
 | `.dockerignore` | Excludes `.git`, `venv`, `node_modules`, `dist`, `.env`, and `backend/data` from Docker context |
 | `.gitignore` | Ignores virtualenvs, secrets, TLS certs, large CSV datasets, runtime logs, and build artifacts |
 | `OPERATIONS.md` | Production operations runbook (daily startup, backups, TLS, retention, incident rollback) |
-| `docs/` | Architecture, migration (`CIC_DDOS2019_MIGRATION.md`), audit, and research-mode guides |
+| `docs/` | Architecture guides, migration (`CIC_DDOS2019_MIGRATION.md`), audit, research-mode docs, and [`project_architecture_workflow.html`](./docs/project_architecture_workflow.html) |
 
 ### Backend (`backend/`)
 | File | Role |
